@@ -1,0 +1,17 @@
+{
+  "name": "palmcup",
+  "version": "0.0.1",
+  "private": "true",
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "check": "vp check",
+    "preview": "vp preview"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vite-plus": "1.11.1"
+  },
+  "packageManager": "pnpm@12.30.1"
+}

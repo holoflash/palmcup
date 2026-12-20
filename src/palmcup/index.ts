@@ -1,0 +1,232 @@
+type Config = {
+  width?: number;
+  height?: number;
+  update?: (dt: number) => void;
+  draw?: () => void;
+};
+
+// TODO: consider if the user should be able to provide their own palette
+const PALETTE = new Uint32Array([
+  0xff000000, 0xffffffff, 0xeeccaaff, 0xffeeccaa, 0xeeffaacc, 0xee55aa88,
+]);
+
+const STEP = 1 / 60;
+const MAX_DT = 0.1;
+
+export const BTN = {
+  left: 1 << 0,
+  right: 1 << 1,
+  up: 1 << 2,
+  down: 1 << 3,
+} as const;
+
+type Button = keyof typeof BTN;
+
+const KEYMAP: Record<string, number> = {
+  ArrowLeft: BTN.left,
+  KeyA: BTN.left,
+  ArrowRight: BTN.right,
+  KeyD: BTN.right,
+  ArrowUp: BTN.up,
+  KeyW: BTN.up,
+  ArrowDown: BTN.down,
+  KeyS: BTN.down,
+};
+
+// TODO: decide on naming conventions -> standard JS, or mix of snake_case etc.
+let g_buttons = 0;
+let g_width: number;
+let g_height: number;
+let g_canvas: HTMLCanvasElement;
+let g_ctx: CanvasRenderingContext2D;
+let g_image: ImageData;
+let g_pixels: Uint32Array;
+let g_update: (dt: number) => void;
+let g_draw: () => void;
+let g_last_time = 0;
+let g_elapsed_time = 0;
+
+function canvas_resize() {
+  const scale = Math.max(
+    1,
+    Math.floor(Math.min(window.innerWidth / g_width, window.innerHeight / g_height)),
+  );
+  g_canvas.style.width = `${g_width * scale}px`;
+  g_canvas.style.height = `${g_height * scale}px`;
+}
+
+function render(now: number) {
+  const dt = Math.min((now - g_last_time) / 1000, MAX_DT);
+  g_last_time = now;
+
+  g_elapsed_time += dt;
+  while (g_elapsed_time >= STEP) {
+    g_update(STEP);
+    g_elapsed_time -= STEP;
+  }
+
+  g_draw();
+  g_ctx.putImageData(g_image, 0, 0);
+  requestAnimationFrame(render);
+}
+
+// TODO: split this up into smaller pieces?
+// just for readability
+export function palmcup({
+  width = 160,
+  height = 120,
+  update = () => {},
+  draw = () => {},
+}: Config = {}) {
+  g_canvas = document.createElement("canvas");
+  const ctx = g_canvas.getContext("2d");
+  if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
+  g_ctx = ctx;
+
+  g_width = width;
+  g_height = height;
+  g_canvas.width = width;
+  g_canvas.height = height;
+  g_canvas.style.imageRendering = "pixelated";
+
+  g_image = g_ctx.createImageData(width, height);
+  g_pixels = new Uint32Array(g_image.data.buffer);
+
+  g_update = update;
+  g_draw = draw;
+
+  window.addEventListener("resize", canvas_resize);
+  window.addEventListener("keydown", (e) => {
+    const key_mask = KEYMAP[e.code];
+    if (key_mask) {
+      e.preventDefault();
+      g_buttons |= key_mask;
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    const key_mask = KEYMAP[e.code];
+    if (key_mask) {
+      e.preventDefault();
+      g_buttons &= ~key_mask;
+    }
+  });
+  window.addEventListener("blur", () => {
+    g_buttons = 0;
+  });
+
+  document.body.append(g_canvas);
+  canvas_resize();
+  console.log("Δ palmcup engine initialized successfully Δ");
+
+  requestAnimationFrame((now) => {
+    g_last_time = now;
+    requestAnimationFrame(render);
+  });
+}
+
+export function clear(color = 0) {
+  g_pixels.fill(PALETTE[color]);
+}
+
+// TODO: needs a scale variable!
+export function sprite(pixels: number[][], x: number, y: number) {
+  x = Math.floor(x);
+  y = Math.floor(y);
+  for (let r = 0; r < pixels.length; r++) {
+    const py = y + r;
+    if (py < 0 || py >= g_height) continue;
+    const row = pixels[r];
+    for (let c = 0; c < row.length; c++) {
+      const px = x + c;
+      const col = row[c];
+      if (col === 0 || px < 0 || px >= g_width) continue;
+      g_pixels[py * g_width + px] = PALETTE[col];
+    }
+  }
+}
+
+// TODO: could also benefit from a scale variable
+export function pixel(color: number, x: number, y: number) {
+  x = Math.floor(x);
+  y = Math.floor(y);
+  if (x < 0 || x >= g_width || y < 0 || y >= g_height) return;
+  g_pixels[y * g_width + x] = PALETTE[color];
+}
+
+export function button(b: Button): boolean {
+  return (g_buttons & BTN[b]) !== 0;
+}
+
+export type Vec2 = { x: number; y: number };
+
+// TODO: add more vec2 helpers
+export function Vec2_ZERO(): Vec2 {
+  return { x: 0, y: 0 };
+}
+
+// TODO: Consider extending to vec3 for layering
+
+export type PlayerConfig = {
+  moveable?: boolean;
+  startPos?: Vec2;
+  speed?: number;
+  clampToBounds?: boolean;
+  sprite: number[][];
+};
+
+// TODO: static and dynamic entities
+
+// TODO: add simpler player variants
+export function player(config: PlayerConfig) {
+  const pos: Vec2 = {
+    x: config.startPos?.x ?? 0,
+    y: config.startPos?.y ?? 0,
+  };
+  const moveable = config.moveable ?? true;
+  const speed = config.speed ?? 60;
+  const clampToBounds = config.clampToBounds ?? true;
+  const height = config.sprite.length;
+  const width = config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
+
+  function move(dt = STEP) {
+    if (!moveable) return;
+
+    let dx = 0;
+    let dy = 0;
+    if (button("right")) dx += 1;
+    if (button("left")) dx -= 1;
+    if (button("down")) dy += 1;
+    if (button("up")) dy -= 1;
+
+    if (dx !== 0 && dy !== 0) {
+      const inv = Math.SQRT1_2;
+      dx *= inv;
+      dy *= inv;
+    }
+
+    pos.x += dx * speed * dt;
+    pos.y += dy * speed * dt;
+
+    if (clampToBounds && g_width && g_height) {
+      pos.x = Math.max(0, Math.min(Math.max(0, g_width - width), pos.x));
+      pos.y = Math.max(0, Math.min(Math.max(0, g_height - height), pos.y));
+    }
+  }
+
+  function draw() {
+    sprite(config.sprite, pos.x, pos.y);
+  }
+
+  return {
+    pos,
+    width,
+    height,
+    move,
+    draw,
+  };
+}
+
+// TODO: carefully consider how and where state should live.
+export function state<T extends Record<string, unknown>>(initial: T): T {
+  return { ...initial };
+}

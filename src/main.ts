@@ -58,3 +58,23 @@ Palmcup({
   update,
   draw,
 });
+
+console.log("controlledEntity", controlledEntity.id);
+console.log("staticEntity", staticEntity.id);
+
+controlledEntity.advertise("touched the wall"); // tell the mailbox you'll be emitting this event
+// const PC_Mailbox = {
+//   "touched the wall": { emiters: [ 0 ], subscribers [ ] }
+// };
+
+// throw, or ignore if message is not already registered?
+staticEntity.subscribe("touched the wall", () => {
+  /* callback to fire when the message arrives */
+});
+// const PC_Mailbox = {
+//   "touched the wall": { emiters: [ 0 ], subscribers [ 1 ] }
+// };
+
+if (controlledEntity.pos.x >= width) {
+  controlledEntity.send("touch the wall");
+}

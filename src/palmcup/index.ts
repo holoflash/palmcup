@@ -52,6 +52,7 @@ let g_update: (dt: number) => void;
 let g_draw: () => void;
 let g_last_time = 0;
 let g_elapsed_time = 0;
+let g_entity_id = 0; // Might want something like this for the messaging system to track subscribers
 
 function canvas_resize() {
   const scale = Math.max(
@@ -206,6 +207,7 @@ function entity_controlled(config: Player_Config) {
   }
 
   return {
+    id: g_entity_id++,
     pos,
     control,
     draw,
@@ -223,6 +225,7 @@ function entity_static(config: Player_Config) {
   }
 
   return {
+    id: g_entity_id++,
     pos,
     draw,
   };

@@ -11,3 +11,16 @@ At the very least - an abstraction layer over the typical things I always end up
 
 Inspired by [Diogenes](https://en.wikipedia.org/wiki/Diogenes) casting away his bowl after realizing that he can use his hands to hold and drink water.
 Just a symbol of minimalism and strict elimination of anything excess.
+
+
+## Naming conventions
+
+Spending a lot of time in C and Rust, I've come to really enjoy looking at snake_case and find it much more readable than camelCase.
+This might change later on, but here are the naming conventions I'm sticking with for now for reference:
+
+- Internal types -> `Pascal_Snake_Case`
+- Object keys -> `snake_case`
+- Global internals -> `g_<name>`
+- Internal functions -> `snake_case`
+- User facing facing functions -> `PCE_<NameSpace>.<snake_case>`
+- Init function -> `Palmcup`

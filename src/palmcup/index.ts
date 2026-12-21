@@ -1,19 +1,27 @@
-type Config = {
+import type { PCE_Vec2 } from "./vec2";
+
+type Engine_Config = {
   width?: number;
   height?: number;
   update?: (dt: number) => void;
   draw?: () => void;
 };
 
+type Player_Config = {
+  moveable?: boolean;
+  start_pos?: PCE_Vec2;
+  speed?: number;
+  clamp_to_bounds?: boolean;
+  sprite: number[][];
+};
+
 // TODO: consider if the user should be able to provide their own palette
 const PALETTE = new Uint32Array([
   0xff000000, 0xffffffff, 0xeeccaaff, 0xffeeccaa, 0xeeffaacc, 0xee55aa88,
 ]);
-
 const STEP = 1 / 60;
 const MAX_DT = 0.1;
-
-export const BTN = {
+const BTN = {
   left: 1 << 0,
   right: 1 << 1,
   up: 1 << 2,
@@ -33,7 +41,6 @@ const KEYMAP: Record<string, number> = {
   KeyS: BTN.down,
 };
 
-// TODO: decide on naming conventions -> standard JS, or mix of snake_case etc.
 let g_buttons = 0;
 let g_width: number;
 let g_height: number;
@@ -70,14 +77,13 @@ function render(now: number) {
   requestAnimationFrame(render);
 }
 
-// TODO: split this up into smaller pieces?
-// just for readability
-export function palmcup({
+// TODO: split this up into smaller pieces for readability?
+export function Palmcup({
   width = 160,
   height = 120,
   update = () => {},
   draw = () => {},
-}: Config = {}) {
+}: Engine_Config = {}) {
   g_canvas = document.createElement("canvas");
   const ctx = g_canvas.getContext("2d");
   if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
@@ -124,12 +130,12 @@ export function palmcup({
   });
 }
 
-export function clear(color = 0) {
+function clear_screen(color = 0) {
   g_pixels.fill(PALETTE[color]);
 }
 
 // TODO: needs a scale variable!
-export function sprite(pixels: number[][], x: number, y: number) {
+function sprite(pixels: number[][], x: number, y: number) {
   x = Math.floor(x);
   y = Math.floor(y);
   for (let r = 0; r < pixels.length; r++) {
@@ -145,46 +151,31 @@ export function sprite(pixels: number[][], x: number, y: number) {
   }
 }
 
-// TODO: could also benefit from a scale variable
-export function pixel(color: number, x: number, y: number) {
-  x = Math.floor(x);
-  y = Math.floor(y);
+function draw_pixel(color: number, x: number | "center", y: number | "center") {
+  x = x === "center" ? g_width / 2 : Math.floor(x);
+  y = y === "center" ? g_height / 2 : Math.floor(y);
+
   if (x < 0 || x >= g_width || y < 0 || y >= g_height) return;
   g_pixels[y * g_width + x] = PALETTE[color];
 }
 
-export function button(b: Button): boolean {
+function button(b: Button): boolean {
   return (g_buttons & BTN[b]) !== 0;
-}
-
-export type Vec2 = { x: number; y: number };
-
-// TODO: add more vec2 helpers
-export function Vec2_ZERO(): Vec2 {
-  return { x: 0, y: 0 };
 }
 
 // TODO: Consider extending to vec3 for layering
 
-export type PlayerConfig = {
-  moveable?: boolean;
-  startPos?: Vec2;
-  speed?: number;
-  clampToBounds?: boolean;
-  sprite: number[][];
-};
-
 // TODO: static and dynamic entities
 
 // TODO: add simpler player variants
-export function player(config: PlayerConfig) {
-  const pos: Vec2 = {
-    x: config.startPos?.x ?? 0,
-    y: config.startPos?.y ?? 0,
+function player(config: Player_Config) {
+  const pos: PCE_Vec2 = {
+    x: config.start_pos?.x ?? 0,
+    y: config.start_pos?.y ?? 0,
   };
   const moveable = config.moveable ?? true;
   const speed = config.speed ?? 60;
-  const clampToBounds = config.clampToBounds ?? true;
+  const clampToBounds = config.clamp_to_bounds ?? true;
   const height = config.sprite.length;
   const width = config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
 
@@ -219,14 +210,23 @@ export function player(config: PlayerConfig) {
 
   return {
     pos,
-    width,
-    height,
+    width, // TODO: should this be exposed?
+    height, // TODO: should this be exposed?
     move,
     draw,
   };
 }
 
+export const PCE_Entity = Object.freeze({
+  player,
+});
+
+export const PCE_Screen = Object.freeze({
+  clear: clear_screen,
+  pixel: draw_pixel,
+});
+
 // TODO: carefully consider how and where state should live.
-export function state<T extends Record<string, unknown>>(initial: T): T {
-  return { ...initial };
-}
+// function PCE_State<T extends Record<string, unknown>>(initial: T): T {
+//   return { ...initial };
+// }

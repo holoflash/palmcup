@@ -27,5 +27,4 @@ This might change later on, but here are the naming conventions I'm sticking wit
 - Internal globals -> `g_<name>`
 - Internal functions -> `<snake_case>`
 - User facing facing functions -> `PC_<NameSpace>.<snake_case>`
-- Init function -> `Palmcup`
 - Examples -> Established TS naming conventions

@@ -3,7 +3,7 @@
 // ** Stuff like this can later live in an examples folder **
 // **********************************************************
 
-import { Palmcup, PC_Entity, PC_Screen } from "./palmcup";
+import { PC_Engine, PC_Entity, PC_Screen } from "./palmcup";
 import { PC_Vec2 } from "./palmcup/vec2";
 
 const width = 200;
@@ -53,7 +53,7 @@ controlledEntity.receive(
   [staticEntity.id],
 );
 
-Palmcup({
+PC_Engine.init({
   width,
   height,
   update: (dt: number) => {

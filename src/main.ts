@@ -1,37 +1,38 @@
-import { Palmcup, PCE_Entity, PCE_Screen } from "./palmcup";
-import { PCE_Vec2 } from "./palmcup/vec2";
+// **********************************************************
+// ** This file is for trying out the engine ****************
+// ** Stuff like this can later live in an examples folder **
+// **********************************************************
 
-// ******* This file is for trying out the engine. ********
+import { Palmcup, PC_Entity, PC_Screen } from "./palmcup";
+import { PC_Vec2 } from "./palmcup/vec2";
 
-const width = 320;
-const height = 180;
+const width = 200;
+const height = 200;
 
-// ******** Stuff like this can later live in an examples folder. *********
-
-const palmee = PCE_Entity.player({
+const controlledEntity = PC_Entity.controlled({
   moveable: true,
-  start_pos: PCE_Vec2.zero(),
+  start_pos: PC_Vec2.zero(),
   sprite: [
-    [0, 0, 1, 1, 1, 1, 0, 0],
+    [0, 0, 0, 3, 3, 0, 0, 0],
+    [0, 0, 0, 4, 4, 0, 0, 0],
+    [0, 0, 1, 3, 3, 1, 0, 0],
     [0, 1, 1, 1, 1, 1, 1, 0],
-    [1, 1, 0, 1, 1, 0, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1],
-    [0, 1, 0, 0, 0, 0, 1, 0],
-    [0, 0, 1, 1, 1, 1, 0, 0],
-    [0, 0, 0, 1, 1, 0, 0, 0],
+    [0, 1, 5, 5, 5, 5, 1, 0],
+    [0, 1, 5, 5, 5, 5, 1, 0],
+    [0, 0, 5, 0, 0, 5, 0, 0],
+    [0, 0, 5, 0, 0, 5, 0, 0],
   ],
 });
 
-// TODO an "un-movable" entity should not be a "player"
-const cuppy = PCE_Entity.player({
-  start_pos: PCE_Vec2.new(width / 2, height / 2),
+const staticEntity = PC_Entity.static({
+  start_pos: PC_Vec2.new(100, 100),
   sprite: [
+    // TODO: Seriously, this is NOT a fun way to draw sprites
     [0, 0, 1, 1, 1, 1, 0, 0],
     [0, 1, 1, 1, 1, 1, 1, 0],
-    [1, 1, 0, 1, 1, 0, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 4, 4, 4, 4, 1, 1],
+    [1, 1, 4, 4, 4, 4, 1, 1],
+    [1, 1, 4, 4, 4, 4, 1, 1],
     [0, 1, 0, 0, 0, 0, 1, 0],
     [0, 0, 1, 1, 1, 1, 0, 0],
     [0, 0, 0, 1, 1, 0, 0, 0],
@@ -40,15 +41,15 @@ const cuppy = PCE_Entity.player({
 
 // ### User defined callback ###
 function update(dt: number) {
-  palmee.pos.x += 10 * dt;
-  palmee.move();
+  staticEntity.pos.x += 1 * dt;
+  controlledEntity.control();
 }
 
 // ### User defined callback ###
 function draw() {
-  PCE_Screen.clear(0);
-  palmee.draw();
-  cuppy.draw();
+  PC_Screen.clear(0);
+  controlledEntity.draw();
+  staticEntity.draw();
 }
 
 Palmcup({

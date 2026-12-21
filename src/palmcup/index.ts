@@ -1,4 +1,4 @@
-import type { PCE_Vec2 } from "./vec2";
+import type { PC_Vec2 } from "./vec2";
 
 type Engine_Config = {
   width?: number;
@@ -9,7 +9,7 @@ type Engine_Config = {
 
 type Player_Config = {
   moveable?: boolean;
-  start_pos?: PCE_Vec2;
+  start_pos?: PC_Vec2;
   speed?: number;
   clamp_to_bounds?: boolean;
   sprite: number[][];
@@ -102,6 +102,8 @@ export function Palmcup({
   g_draw = draw;
 
   window.addEventListener("resize", canvas_resize);
+
+  // TODO: attaching these straight to the window might not be a good idea
   window.addEventListener("keydown", (e) => {
     const key_mask = KEYMAP[e.code];
     if (key_mask) {
@@ -116,13 +118,13 @@ export function Palmcup({
       g_buttons &= ~key_mask;
     }
   });
+
   window.addEventListener("blur", () => {
     g_buttons = 0;
   });
 
   document.body.append(g_canvas);
   canvas_resize();
-  console.log("Δ palmcup engine initialized successfully Δ");
 
   requestAnimationFrame((now) => {
     g_last_time = now;
@@ -163,13 +165,8 @@ function button(b: Button): boolean {
   return (g_buttons & BTN[b]) !== 0;
 }
 
-// TODO: Consider extending to vec3 for layering
-
-// TODO: static and dynamic entities
-
-// TODO: add simpler player variants
-function player(config: Player_Config) {
-  const pos: PCE_Vec2 = {
+function entity_controlled(config: Player_Config) {
+  const pos: PC_Vec2 = {
     x: config.start_pos?.x ?? 0,
     y: config.start_pos?.y ?? 0,
   };
@@ -179,7 +176,7 @@ function player(config: Player_Config) {
   const height = config.sprite.length;
   const width = config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
 
-  function move(dt = STEP) {
+  function control(dt = STEP) {
     if (!moveable) return;
 
     let dx = 0;
@@ -210,23 +207,38 @@ function player(config: Player_Config) {
 
   return {
     pos,
-    width, // TODO: should this be exposed?
-    height, // TODO: should this be exposed?
-    move,
+    control,
     draw,
   };
 }
 
-export const PCE_Entity = Object.freeze({
-  player,
+function entity_static(config: Player_Config) {
+  const pos: PC_Vec2 = {
+    x: config.start_pos?.x ?? 0,
+    y: config.start_pos?.y ?? 0,
+  };
+
+  function draw() {
+    sprite(config.sprite, pos.x, pos.y);
+  }
+
+  return {
+    pos,
+    draw,
+  };
+}
+
+export const PC_Entity = Object.freeze({
+  controlled: entity_controlled,
+  static: entity_static,
 });
 
-export const PCE_Screen = Object.freeze({
+export const PC_Screen = Object.freeze({
   clear: clear_screen,
   pixel: draw_pixel,
 });
 
 // TODO: carefully consider how and where state should live.
-// function PCE_State<T extends Record<string, unknown>>(initial: T): T {
+// function PC_State<T extends Record<string, unknown>>(initial: T): T {
 //   return { ...initial };
 // }

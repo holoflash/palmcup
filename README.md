@@ -26,5 +26,5 @@ This might change later on, but here are the naming conventions I'm sticking wit
 - Object keys -> `snake_case`
 - Global internals -> `g_<name>`
 - Internal functions -> `snake_case`
-- User facing facing functions -> `PCE_<NameSpace>.<snake_case>`
+- User facing facing functions -> `PC_<NameSpace>.<snake_case>`
 - Init function -> `Palmcup`

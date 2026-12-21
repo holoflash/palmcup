@@ -151,9 +151,9 @@ function sprite(pixels: number[][], x: number, y: number) {
   }
 }
 
-function draw_pixel(color: number, x: number | "center", y: number | "center") {
-  x = x === "center" ? g_width / 2 : Math.floor(x);
-  y = y === "center" ? g_height / 2 : Math.floor(y);
+function draw_pixel(color: number, x: number, y: number) {
+  x = Math.floor(x);
+  y = Math.floor(y);
 
   if (x < 0 || x >= g_width || y < 0 || y >= g_height) return;
   g_pixels[y * g_width + x] = PALETTE[color];

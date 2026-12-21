@@ -23,6 +23,7 @@ const palmee = PCE_Entity.player({
   ],
 });
 
+// TODO an "un-movable" entity should not be a "player"
 const cuppy = PCE_Entity.player({
   start_pos: PCE_Vec2.new(width / 2, height / 2),
   sprite: [
@@ -46,7 +47,6 @@ function update(dt: number) {
 // ### User defined callback ###
 function draw() {
   PCE_Screen.clear(0);
-  PCE_Screen.pixel(2, "center", "center");
   palmee.draw();
   cuppy.draw();
 }

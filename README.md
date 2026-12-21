@@ -22,9 +22,10 @@ Just a symbol of minimalism and strict elimination of anything excess.
 Spending a lot of time in C and Rust, I've come to really enjoy looking at snake_case and find it much more readable than camelCase.
 This might change later on, but here are the naming conventions I'm sticking with for now for reference:
 
-- Internal types -> `Pascal_Snake_Case`
-- Object keys -> `snake_case`
-- Global internals -> `g_<name>`
-- Internal functions -> `snake_case`
+- Internal types -> `PC<PascalCase>`
+- Object keys -> `<snake_case>`
+- Internal globals -> `g_<name>`
+- Internal functions -> `<snake_case>`
 - User facing facing functions -> `PC_<NameSpace>.<snake_case>`
 - Init function -> `Palmcup`
+- Examples -> Established TS naming conventions

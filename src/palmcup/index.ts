@@ -1,18 +1,33 @@
-import type { PC_Vec2 } from "./vec2";
+import type { PCVec2 } from "./vec2";
 
-type Engine_Config = {
-  width?: number;
-  height?: number;
-  update?: (dt: number) => void;
-  draw?: () => void;
+type PCEngineConfig = {
+  width: number;
+  height: number;
+  update: (dt: number) => void;
+  draw: () => void;
 };
 
-type Player_Config = {
+type PCEntityConfig = {
   moveable?: boolean;
-  start_pos?: PC_Vec2;
+  start_pos?: PCVec2;
   speed?: number;
   clamp_to_bounds?: boolean;
   sprite: number[][];
+};
+
+type PCEntity = {
+  id: number;
+  pos: PCVec2;
+  draw: () => void;
+  control: (dt: number) => void;
+  send: (message: string, to_ids?: number[]) => void;
+  receive: (message: string, fn: (from_id: number) => void, from_ids?: number[]) => void;
+};
+
+type PCMailSlot = {
+  owner_id: number;
+  from_ids?: number[];
+  fn: (from_id: number) => void;
 };
 
 // TODO: consider if the user should be able to provide their own palette
@@ -28,7 +43,7 @@ const BTN = {
   down: 1 << 3,
 } as const;
 
-type Button = keyof typeof BTN;
+type PCButton = keyof typeof BTN;
 
 const KEYMAP: Record<string, number> = {
   ArrowLeft: BTN.left,
@@ -50,9 +65,10 @@ let g_image: ImageData;
 let g_pixels: Uint32Array;
 let g_update: (dt: number) => void;
 let g_draw: () => void;
-let g_last_time = 0;
+let g_last_time = performance.now();
 let g_elapsed_time = 0;
-let g_entity_id = 0; // Might want something like this for the messaging system to track subscribers
+let g_entity_id = 0;
+const g_mailbox = new Map<string, PCMailSlot[]>();
 
 function canvas_resize() {
   const scale = Math.max(
@@ -79,26 +95,18 @@ function render(now: number) {
 }
 
 // TODO: split this up into smaller pieces for readability?
-export function Palmcup({
-  width = 160,
-  height = 120,
-  update = () => {},
-  draw = () => {},
-}: Engine_Config = {}) {
+export function Palmcup({ width, height, update, draw }: PCEngineConfig) {
   g_canvas = document.createElement("canvas");
   const ctx = g_canvas.getContext("2d");
   if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
   g_ctx = ctx;
-
   g_width = width;
   g_height = height;
   g_canvas.width = width;
   g_canvas.height = height;
   g_canvas.style.imageRendering = "pixelated";
-
   g_image = g_ctx.createImageData(width, height);
   g_pixels = new Uint32Array(g_image.data.buffer);
-
   g_update = update;
   g_draw = draw;
 
@@ -127,10 +135,8 @@ export function Palmcup({
   document.body.append(g_canvas);
   canvas_resize();
 
-  requestAnimationFrame((now) => {
-    g_last_time = now;
-    requestAnimationFrame(render);
-  });
+  g_last_time = performance.now();
+  requestAnimationFrame(render);
 }
 
 function clear_screen(color = 0) {
@@ -162,78 +168,73 @@ function draw_pixel(color: number, x: number, y: number) {
   g_pixels[y * g_width + x] = PALETTE[color];
 }
 
-function button(b: Button): boolean {
+function button(b: PCButton): boolean {
   return (g_buttons & BTN[b]) !== 0;
 }
 
-function entity_controlled(config: Player_Config) {
-  const pos: PC_Vec2 = {
-    x: config.start_pos?.x ?? 0,
-    y: config.start_pos?.y ?? 0,
+function create_entity(entity_config: PCEntityConfig): PCEntity {
+  const pos: PCVec2 = {
+    x: entity_config.start_pos?.x ?? 0,
+    y: entity_config.start_pos?.y ?? 0,
   };
-  const moveable = config.moveable ?? true;
-  const speed = config.speed ?? 60;
-  const clampToBounds = config.clamp_to_bounds ?? true;
-  const height = config.sprite.length;
-  const width = config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
-
-  function control(dt = STEP) {
-    if (!moveable) return;
-
-    let dx = 0;
-    let dy = 0;
-    if (button("right")) dx += 1;
-    if (button("left")) dx -= 1;
-    if (button("down")) dy += 1;
-    if (button("up")) dy -= 1;
-
-    if (dx !== 0 && dy !== 0) {
-      const inv = Math.SQRT1_2;
-      dx *= inv;
-      dy *= inv;
-    }
-
-    pos.x += dx * speed * dt;
-    pos.y += dy * speed * dt;
-
-    if (clampToBounds && g_width && g_height) {
-      pos.x = Math.max(0, Math.min(Math.max(0, g_width - width), pos.x));
-      pos.y = Math.max(0, Math.min(Math.max(0, g_height - height), pos.y));
-    }
-  }
-
-  function draw() {
-    sprite(config.sprite, pos.x, pos.y);
-  }
+  const height = entity_config.sprite.length;
+  const width = entity_config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
+  const id = g_entity_id++;
 
   return {
-    id: g_entity_id++,
+    id,
     pos,
-    control,
-    draw,
-  };
-}
+    draw() {
+      sprite(entity_config.sprite, pos.x, pos.y);
+    },
+    control(dt) {
+      // TODO: it's a little awkward tying moveable and speed together like this
+      // should be clear for the user that an entity needs speed to move
+      // ...but doesn't need moveable for speed
+      //... hmmmm
+      if (!entity_config.moveable || !entity_config.speed) return;
+      let dx = 0;
+      let dy = 0;
 
-function entity_static(config: Player_Config) {
-  const pos: PC_Vec2 = {
-    x: config.start_pos?.x ?? 0,
-    y: config.start_pos?.y ?? 0,
-  };
+      if (button("right")) dx += 1;
+      if (button("left")) dx -= 1;
+      if (button("down")) dy += 1;
+      if (button("up")) dy -= 1;
 
-  function draw() {
-    sprite(config.sprite, pos.x, pos.y);
-  }
+      if (dx !== 0 && dy !== 0) {
+        const inv = Math.SQRT1_2;
+        dx *= inv;
+        dy *= inv;
+      }
 
-  return {
-    id: g_entity_id++,
-    pos,
-    draw,
+      pos.x += dx * entity_config.speed * dt;
+      pos.y += dy * entity_config.speed * dt;
+
+      if (entity_config.clamp_to_bounds && g_width && g_height) {
+        pos.x = Math.max(0, Math.min(Math.max(0, g_width - width), pos.x));
+        pos.y = Math.max(0, Math.min(Math.max(0, g_height - height), pos.y));
+      }
+    },
+    send(message, to_ids) {
+      const slot = g_mailbox.get(message);
+      if (!slot) return;
+      for (let i = 0; i < slot.length; i++) {
+        const entry = slot[i];
+        if (to_ids && !to_ids.includes(entry.owner_id)) continue;
+        if (entry.from_ids && !entry.from_ids.includes(id)) continue;
+        entry.fn(id);
+      }
+    },
+    receive(message, fn, from_ids) {
+      const slot = g_mailbox.get(message) ?? [];
+      slot.push({ owner_id: id, from_ids, fn });
+      g_mailbox.set(message, slot);
+    },
   };
 }
 
 export const PC_Entity = Object.freeze({
-  controlled: entity_controlled,
-  static: entity_static,
+  create: create_entity,
 });
 
 export const PC_Screen = Object.freeze({

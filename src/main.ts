@@ -6,12 +6,9 @@
 import { PC_Engine, PC_Entity, PC_Screen } from "./palmcup";
 import { PC_Vec2 } from "./palmcup/vec2";
 
-const width = 200;
-const height = 200;
-
-const controlledEntity = PC_Entity.create({
-  moveable: true,
-  speed: 200,
+// TODO: Allow registering user defined names for entities?
+const player = PC_Entity.create({
+  kinetic: { entity: "player", speed: 200, clamp_to_bounds: true },
   start_pos: PC_Vec2.zero(),
   sprite: [
     [0, 0, 0, 3, 3, 0, 0, 0],
@@ -25,7 +22,7 @@ const controlledEntity = PC_Entity.create({
   ],
 });
 
-const staticEntity = PC_Entity.create({
+const enemy = PC_Entity.create({
   start_pos: PC_Vec2.new(0, 100),
   sprite: [
     // TODO: Seriously, this is NOT a fun way to draw sprites
@@ -45,29 +42,41 @@ let messageTransmitted = false;
 // Maxed out usage example:
 // from_id is the sender id
 // [from_ids] allows to filter senders
-controlledEntity.receive(
-  "I win!",
-  (fromId) => {
-    console.log("Entity:", fromId, "says - I Won!");
+player.receive({
+  // To enable type safety and reduce errors, messages should be registered during init
+  // and not freely written on call/respond sites.
+  message: "I win!",
+  on_received: (fromId) => {
+    console.log(`Entity: ${fromId} says - "I Won!"`);
+    messageTransmitted = true;
   },
-  [staticEntity.id],
-);
+  from_ids: [enemy.id],
+});
 
 PC_Engine.init({
-  width,
-  height,
   update: (dt: number) => {
-    staticEntity.pos.x += 100 * dt;
-    controlledEntity.control(dt);
+    enemy.pos.x += 100 * dt;
+    player.move(dt);
 
-    if (!messageTransmitted && staticEntity.pos.x >= width - 8) {
-      staticEntity.send("I win!", [controlledEntity.id]);
-      messageTransmitted = true;
+    if (!messageTransmitted && enemy.pos.x >= PC_Screen.WIDTH - 8) {
+      enemy.send({ message: "I win!", to_ids: [player.id] });
     }
   },
   draw: () => {
     PC_Screen.clear(0);
-    controlledEntity.draw();
-    staticEntity.draw();
+    player.draw();
+    enemy.draw();
+    // *** pixels ***
+    for (let v_line = 0; v_line < 4; v_line++) {
+      PC_Screen.pixel({ color: 4, x: 100, y: 100 + v_line });
+    }
+    // TODO: Maybe not ALL user functions need to take params in objects
+    PC_Screen.pixel({ color: 4, x: 101, y: 100 });
+    PC_Screen.pixel({ color: 4, x: 102, y: 100 });
+    PC_Screen.pixel({ color: 4, x: 103, y: 100 });
+    PC_Screen.pixel({ color: 4, x: 103, y: 101 });
+    PC_Screen.pixel({ color: 4, x: 101, y: 102 });
+    PC_Screen.pixel({ color: 4, x: 102, y: 102 });
+    //******************************** */
   },
 });

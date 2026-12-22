@@ -1,39 +1,60 @@
 import type { PCVec2 } from "./vec2";
 
 type PCEngineConfig = {
-  width: number;
-  height: number;
   update: (dt: number) => void;
   draw: () => void;
 };
 
+type PCKinetic = {
+  entity: "player" | "bot";
+  speed: number;
+  clamp_to_bounds: boolean;
+};
+
 type PCEntityConfig = {
-  moveable?: boolean;
+  kinetic?: PCKinetic;
   start_pos?: PCVec2;
-  speed?: number;
-  clamp_to_bounds?: boolean;
   sprite: number[][];
+};
+
+type PCPixel = {
+  color: number;
+  x: number;
+  y: number;
+};
+
+type PCReceivedMessage = {
+  message: string;
+  on_received: (from_id: number) => void;
+  from_ids?: number[];
+};
+
+type PCSentMessage = {
+  message: string;
+  to_ids?: number[];
 };
 
 type PCEntity = {
   id: number;
   pos: PCVec2;
   draw: () => void;
-  control: (dt: number) => void;
-  send: (message: string, to_ids?: number[]) => void;
-  receive: (message: string, fn: (from_id: number) => void, from_ids?: number[]) => void;
+  move: (dt: number) => void;
+  send: (sent_message: PCSentMessage) => void;
+  receive: (received_message: PCReceivedMessage) => void;
 };
 
 type PCMailSlot = {
   owner_id: number;
   from_ids?: number[];
-  fn: (from_id: number) => void;
+  on_received: (from_id: number) => void;
 };
 
 // TODO: consider if the user should be able to provide their own palette
 const PALETTE = new Uint32Array([
   0xff000000, 0xffffffff, 0xeeccaaff, 0xffeeccaa, 0xeeffaacc, 0xee55aa88,
 ]);
+const WIDTH = 256;
+const HEIGHT = 192;
 const STEP = 1 / 60;
 const MAX_DT = 0.1;
 const BTN = {
@@ -57,8 +78,6 @@ const KEYMAP: Record<string, number> = {
 };
 
 let g_buttons = 0;
-let g_width: number;
-let g_height: number;
 let g_canvas: HTMLCanvasElement;
 let g_ctx: CanvasRenderingContext2D;
 let g_image: ImageData;
@@ -88,121 +107,46 @@ function render(now: number) {
 function canvas_resize() {
   const scale = Math.max(
     1,
-    Math.floor(Math.min(window.innerWidth / g_width, window.innerHeight / g_height)),
+    Math.floor(Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT)),
   );
-  g_canvas.style.width = `${g_width * scale}px`;
-  g_canvas.style.height = `${g_height * scale}px`;
+  g_canvas.style.width = `${WIDTH * scale}px`;
+  g_canvas.style.height = `${HEIGHT * scale}px`;
 }
 
+// TODO: might wanna hand this one to the user instead
 function button(b: PCButton): boolean {
   return (g_buttons & BTN[b]) !== 0;
 }
 
 // TODO: needs a scale variable!
 function sprite(pixels: number[][], x: number, y: number) {
-  x = Math.floor(x);
-  y = Math.floor(y);
-  for (let r = 0; r < pixels.length; r++) {
-    const py = y + r;
-    if (py < 0 || py >= g_height) continue;
-    const row = pixels[r];
-    for (let c = 0; c < row.length; c++) {
-      const px = x + c;
-      const col = row[c];
-      if (col === 0 || px < 0 || px >= g_width) continue;
-      g_pixels[py * g_width + px] = PALETTE[col];
+  for (let row = 0; row < pixels.length; row++) {
+    // consider if making the resolution FIXED might make things easier
+    if (y + row < 0 || y + row >= HEIGHT) continue;
+    for (let col = 0; col < pixels[row].length; col++) {
+      pixel({ color: pixels[row][col], x: x + col, y: y + row });
     }
   }
 }
 
-export const PC_Entity = Object.freeze({
-  create(entity_config: PCEntityConfig): PCEntity {
-    const pos: PCVec2 = {
-      x: entity_config.start_pos?.x ?? 0,
-      y: entity_config.start_pos?.y ?? 0,
-    };
-    const height = entity_config.sprite.length;
-    const width = entity_config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
-    const id = g_entity_id++;
+function pixel({ color, x, y }: PCPixel) {
+  x = Math.floor(x);
+  y = Math.floor(y);
 
-    return {
-      id,
-      pos,
-      draw() {
-        sprite(entity_config.sprite, pos.x, pos.y);
-      },
-      control(dt) {
-        // TODO: it's a little awkward tying moveable and speed together like this
-        // should be clear for the user that an entity needs speed to move
-        // ...but doesn't need moveable for speed
-        //... hmmmm
-        if (!entity_config.moveable || !entity_config.speed) return;
-        let dx = 0;
-        let dy = 0;
-
-        if (button("right")) dx += 1;
-        if (button("left")) dx -= 1;
-        if (button("down")) dy += 1;
-        if (button("up")) dy -= 1;
-
-        if (dx !== 0 && dy !== 0) {
-          const inv = Math.SQRT1_2;
-          dx *= inv;
-          dy *= inv;
-        }
-
-        pos.x += dx * entity_config.speed * dt;
-        pos.y += dy * entity_config.speed * dt;
-
-        if (entity_config.clamp_to_bounds && g_width && g_height) {
-          pos.x = Math.max(0, Math.min(Math.max(0, g_width - width), pos.x));
-          pos.y = Math.max(0, Math.min(Math.max(0, g_height - height), pos.y));
-        }
-      },
-      send(message, to_ids) {
-        const slot = g_mailbox.get(message);
-        if (!slot) return;
-        for (let i = 0; i < slot.length; i++) {
-          const entry = slot[i];
-          if (to_ids && !to_ids.includes(entry.owner_id)) continue;
-          if (entry.from_ids && !entry.from_ids.includes(id)) continue;
-          entry.fn(id);
-        }
-      },
-      receive(message, fn, from_ids) {
-        const slot = g_mailbox.get(message) ?? [];
-        slot.push({ owner_id: id, from_ids, fn });
-        g_mailbox.set(message, slot);
-      },
-    };
-  },
-});
-
-export const PC_Screen = Object.freeze({
-  clear(color = 0) {
-    g_pixels.fill(PALETTE[color]);
-  },
-  pixel(color: number, x: number, y: number) {
-    x = Math.floor(x);
-    y = Math.floor(y);
-
-    if (x < 0 || x >= g_width || y < 0 || y >= g_height) return;
-    g_pixels[y * g_width + x] = PALETTE[color];
-  },
-});
+  if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
+  g_pixels[y * WIDTH + x] = PALETTE[color];
+}
 
 export const PC_Engine = Object.freeze({
-  init({ width, height, update, draw }: PCEngineConfig) {
+  init({ update, draw }: PCEngineConfig) {
     g_canvas = document.createElement("canvas");
     const ctx = g_canvas.getContext("2d");
     if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
     g_ctx = ctx;
-    g_width = width;
-    g_height = height;
-    g_canvas.width = width;
-    g_canvas.height = height;
+    g_canvas.width = WIDTH;
+    g_canvas.height = HEIGHT;
     g_canvas.style.imageRendering = "pixelated";
-    g_image = g_ctx.createImageData(width, height);
+    g_image = g_ctx.createImageData(WIDTH, HEIGHT);
     g_pixels = new Uint32Array(g_image.data.buffer);
     g_update = update;
     g_draw = draw;
@@ -235,4 +179,79 @@ export const PC_Engine = Object.freeze({
     g_last_time = performance.now();
     requestAnimationFrame(render);
   },
+});
+
+export const PC_Entity = Object.freeze({
+  create(entity_config: PCEntityConfig): PCEntity {
+    const pos: PCVec2 = {
+      x: entity_config.start_pos?.x ?? 0,
+      y: entity_config.start_pos?.y ?? 0,
+    };
+    const height = entity_config.sprite.length;
+    const width = entity_config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
+    const id = g_entity_id++;
+
+    return {
+      id,
+      pos,
+      draw() {
+        sprite(entity_config.sprite, pos.x, pos.y);
+      },
+      move(dt) {
+        // TODO: it's a little awkward coupling moveable and speed together like this
+        // should be clear for the user that an entity needs speed to move
+        // ...but doesn't need moveable for speed
+        //... hmmmm
+        if (!entity_config.kinetic) return;
+        let dx = 0;
+        let dy = 0;
+
+        // TODO: entity==="bot" should provide coordinates[] to move too
+        if (entity_config.kinetic.entity === "player") {
+          if (button("right")) dx += 1;
+          if (button("left")) dx -= 1;
+          if (button("down")) dy += 1;
+          if (button("up")) dy -= 1;
+        }
+
+        if (dx !== 0 && dy !== 0) {
+          const inv = Math.SQRT1_2;
+          dx *= inv;
+          dy *= inv;
+        }
+
+        pos.x += dx * entity_config.kinetic.speed * dt;
+        pos.y += dy * entity_config.kinetic.speed * dt;
+
+        if (entity_config.kinetic.clamp_to_bounds) {
+          pos.x = Math.max(0, Math.min(Math.max(0, WIDTH - width), pos.x));
+          pos.y = Math.max(0, Math.min(Math.max(0, HEIGHT - height), pos.y));
+        }
+      },
+      send({ message, to_ids }) {
+        const slot = g_mailbox.get(message);
+        if (!slot) return;
+        for (let i = 0; i < slot.length; i++) {
+          const entry = slot[i];
+          if (to_ids && !to_ids.includes(entry.owner_id)) continue;
+          if (entry.from_ids && !entry.from_ids.includes(id)) continue;
+          entry.on_received(id);
+        }
+      },
+      receive({ message, on_received, from_ids }) {
+        const slot = g_mailbox.get(message) ?? [];
+        slot.push({ owner_id: id, from_ids, on_received });
+        g_mailbox.set(message, slot);
+      },
+    };
+  },
+});
+
+export const PC_Screen = Object.freeze({
+  clear(color: number) {
+    g_pixels.fill(PALETTE[color]);
+  },
+  pixel,
+  HEIGHT,
+  WIDTH,
 });

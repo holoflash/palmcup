@@ -1,8 +1,7 @@
 # palmcup
 
-## _IN PROGRESS_
-> If you stumbled upon this repo right now... I barely know what I'm doing here atm.
-> and there's not much to see right now other than my progression.
+> [!IMPORTANT]
+> The entirety of this software and its documentation is hand-crafted, without the use of any AI tools.
 
 ---
 
@@ -13,8 +12,8 @@ At the very least - an abstraction layer over the typical things I always end up
 
 ### what's with the name palmcup?
 
-Inspired by [Diogenes](https://en.wikipedia.org/wiki/Diogenes) casting away his bowl after realizing that he can use his hands to hold and drink water.
-Just a symbol of minimalism and strict elimination of anything excess.
+Inspired by [Diogenes](https://en.wikipedia.org/wiki/Diogenes) casting away his bowl after realizing that he can use his hands to hold and drink water. Used here as a symbol of minimalism and strict elimination of anything excess.
+>_...why even use your hands? Just use your mouth directly!_
 
 
 ## Naming conventions

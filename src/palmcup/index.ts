@@ -17,12 +17,6 @@ type PCEntityConfig = {
   sprite: number[][];
 };
 
-type PCPixel = {
-  color: number;
-  x: number;
-  y: number;
-};
-
 type PCReceivedMessage = {
   message: string;
   on_received: (from_id: number) => void;
@@ -49,10 +43,36 @@ type PCMailSlot = {
   on_received: (from_id: number) => void;
 };
 
-// TODO: consider if the user should be able to provide their own palette
-const PALETTE = new Uint32Array([
-  0xff000000, 0xffffffff, 0xeeccaaff, 0xffeeccaa, 0xeeffaacc, 0xee55aa88,
-]);
+function hex_to_abgr(hex: string): number {
+  const n = Number.parseInt(hex.replace("#", ""), 16);
+  return (0xff000000 | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
+}
+
+// Placeholder palette, not quite what I'm going for though.
+// https://lospec.com/palette-list/commodore64
+// Decided that I want to hardcode the palette
+const PALETTE = Uint32Array.from(
+  [
+    "#000000",
+    "#626262",
+    "#898989",
+    "#adadad",
+    "#ffffff",
+    "#9f4e44",
+    "#cb7e75",
+    "#6d5412",
+    "#a1683c",
+    "#c9d487",
+    "#9ae29b",
+    "#5cab5e",
+    "#6abfc6",
+    "#887ecb",
+    "#50459b",
+    "#a057a3",
+  ],
+  (hex) => hex_to_abgr(hex),
+);
+const TRANSPARENT = -1;
 const WIDTH = 256;
 const HEIGHT = 192;
 const STEP = 1 / 60;
@@ -121,16 +141,16 @@ function button(b: PCButton): boolean {
 // TODO: needs a scale variable!
 function sprite(pixels: number[][], x: number, y: number) {
   for (let row = 0; row < pixels.length; row++) {
-    // consider if making the resolution FIXED might make things easier
     if (y + row < 0 || y + row >= HEIGHT) continue;
     for (let col = 0; col < pixels[row].length; col++) {
-      pixel({ color: pixels[row][col], x: x + col, y: y + row });
+      pixel(pixels[row][col], x + col, y + row);
     }
   }
 }
 
-function pixel({ color, x, y }: PCPixel) {
-  x = Math.floor(x);
+function pixel(color: number, x: number, y: number) {
+  if (color <= TRANSPARENT || color >= PALETTE.length) return;
+  x = Math.floor(x); // Psst... n|0 as a floor shortcut
   y = Math.floor(y);
 
   if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;

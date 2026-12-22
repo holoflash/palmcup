@@ -4,6 +4,6 @@ State is an entity without a sprite and movement.
 Add move function that control calls, and can be called without control.
 Custom user properties on entities.
 
-All user facing function parameters are now passed in objects.
+Most user facing function parameters are now passed in objects.
 This makes code much more readable but worth keeping an eye on and profiling the performance downsides of this.
 ...further along the line.

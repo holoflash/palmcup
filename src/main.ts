@@ -11,29 +11,30 @@ const player = PC_Entity.create({
   kinetic: { entity: "player", speed: 200, clamp_to_bounds: true },
   start_pos: PC_Vec2.zero(),
   sprite: [
-    [0, 0, 0, 3, 3, 0, 0, 0],
-    [0, 0, 0, 4, 4, 0, 0, 0],
-    [0, 0, 1, 3, 3, 1, 0, 0],
-    [0, 1, 1, 1, 1, 1, 1, 0],
-    [0, 1, 5, 5, 5, 5, 1, 0],
-    [0, 1, 5, 5, 5, 5, 1, 0],
-    [0, 0, 5, 0, 0, 5, 0, 0],
-    [0, 0, 5, 0, 0, 5, 0, 0],
+    [-1, -1, -1, 3, 3, -1, -1, -1],
+    [-1, -1, -1, 4, 4, -1, -1, -1],
+    [-1, -1, 8, 3, 3, 8, -1, -1],
+    [-1, 8, 8, 8, 8, 8, 8, -1],
+    [-1, 8, 12, 12, 12, 12, 8, -1],
+    [-1, 8, 12, 12, 12, 12, 8, -1],
+    [-1, -1, 12, -1, -1, 12, -1, -1],
+    [-1, -1, 12, -1, -1, 12, -1, -1],
   ],
 });
 
 const enemy = PC_Entity.create({
-  start_pos: PC_Vec2.new(0, 100),
+  start_pos: PC_Vec2.new(-1, 100),
   sprite: [
     // TODO: Seriously, this is NOT a fun way to draw sprites
-    [0, 0, 1, 1, 1, 1, 0, 0],
-    [0, 1, 1, 1, 1, 1, 1, 0],
-    [1, 1, 4, 4, 4, 4, 1, 1],
-    [1, 1, 4, 4, 4, 4, 1, 1],
-    [1, 1, 4, 4, 4, 4, 1, 1],
-    [0, 1, 0, 0, 0, 0, 1, 0],
-    [0, 0, 1, 1, 1, 1, 0, 0],
-    [0, 0, 0, 1, 1, 0, 0, 0],
+    // Need to come up with something that makes it feeel like drawing and that allows to visualize the sprite
+    [-1, -1, 2, 2, 2, 2, -1, -1],
+    [-1, 2, 2, 2, 2, 2, 2, -1],
+    [2, 2, 4, 4, 4, 4, 2, 1],
+    [2, 2, 4, 4, 4, 4, 2, 1],
+    [2, 2, 4, 4, 4, 4, 2, 1],
+    [-1, 2, -1, -1, -1, -1, 2, -1],
+    [-1, -1, 2, 2, 2, 2, -1, -1],
+    [-1, -1, -1, 2, 2, -1, -1, -1],
   ],
 });
 
@@ -64,19 +65,13 @@ PC_Engine.init({
   },
   draw: () => {
     PC_Screen.clear(0);
+    // *** palette ***
+    for (let w = 0; w < PC_Screen.WIDTH; w++) {
+      for (let c = 0; c < 16; c++) {
+        PC_Screen.pixel(c, w, c);
+      }
+    }
     player.draw();
     enemy.draw();
-    // *** pixels ***
-    for (let v_line = 0; v_line < 4; v_line++) {
-      PC_Screen.pixel({ color: 4, x: 100, y: 100 + v_line });
-    }
-    // TODO: Maybe not ALL user functions need to take params in objects
-    PC_Screen.pixel({ color: 4, x: 101, y: 100 });
-    PC_Screen.pixel({ color: 4, x: 102, y: 100 });
-    PC_Screen.pixel({ color: 4, x: 103, y: 100 });
-    PC_Screen.pixel({ color: 4, x: 103, y: 101 });
-    PC_Screen.pixel({ color: 4, x: 101, y: 102 });
-    PC_Screen.pixel({ color: 4, x: 102, y: 102 });
-    //******************************** */
   },
 });

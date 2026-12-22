@@ -8,8 +8,9 @@ import { PC_Vec2 } from "./palmcup/vec2";
 
 // TODO: Allow registering user defined names for entities?
 const player = PC_Entity.create({
+  state: { flags: { alive: true } },
   kinetic: { entity: "player", speed: 200, clamp_to_bounds: true },
-  start_pos: PC_Vec2.zero(),
+  spawn_point: PC_Vec2.zero(),
   sprite: [
     [-1, -1, -1, 3, 3, -1, -1, -1],
     [-1, -1, -1, 4, 4, -1, -1, -1],
@@ -23,44 +24,47 @@ const player = PC_Entity.create({
 });
 
 const enemy = PC_Entity.create({
-  start_pos: PC_Vec2.new(-1, 100),
+  spawn_point: PC_Vec2.new(-1, 100),
   sprite: [
     // TODO: Seriously, this is NOT a fun way to draw sprites
-    // Need to come up with something that makes it feeel like drawing and that allows to visualize the sprite
-    [-1, -1, 2, 2, 2, 2, -1, -1],
-    [-1, 2, 2, 2, 2, 2, 2, -1],
-    [2, 2, 4, 4, 4, 4, 2, 1],
-    [2, 2, 4, 4, 4, 4, 2, 1],
-    [2, 2, 4, 4, 4, 4, 2, 1],
-    [-1, 2, -1, -1, -1, -1, 2, -1],
-    [-1, -1, 2, 2, 2, 2, -1, -1],
-    [-1, -1, -1, 2, 2, -1, -1, -1],
+    // Need to come up with something that makes it feeel like drawing
+    // an allows to visualize the sprite better in code
+    [15, 15, 15, 15, 15, 15, 15],
+    [-1, 15, 13, 12, 11, 10, 9, 15],
+    [-1, -1, 15, 3, 4, 5, 6, 7, 8, 9, 15, 15],
+    [-1, -1, -1, 15, 11, 10, 9, 8, 7, 6, 5, 15, 15],
+    [-1, -1, -1, -1, 15, 5, 6, 7, 8, 9, 10, 11, 12, 15],
+    [-1, -1, -1, -1, 15, 10, 9, 8, 7, 6, 5, 4, 3, 15, 15, 15],
+    [-1, -1, -1, 15, 4, 5, 6, 7, 8, 9, 10, 11, 11, 15],
+    [-1, -1, 15, 12, 11, 10, 9, 8, 7, 6, 5, 15],
+    [-1, 15, 15, 3, 4, 5, 6, 7, 8, 9, 15, 15],
+    [15, 15, 15, 15, 15, 15, 15, 15],
   ],
 });
 
-let messageTransmitted = false;
-
-// Maxed out usage example:
-// from_id is the sender id
-// [from_ids] allows to filter senders
-player.receive({
+player.receive_message({
   // To enable type safety and reduce errors, messages should be registered during init
-  // and not freely written on call/respond sites.
+  // and not freely written at call/respond sites.
+  // Same goes for the flag/count names!
   message: "I win!",
   on_received: (fromId) => {
     console.log(`Entity: ${fromId} says - "I Won!"`);
-    messageTransmitted = true;
+    player.set_flag("alive", false);
   },
   from_ids: [enemy.id],
 });
 
+// TODO: move entity creation into the init function!
+// Will avoid some potential timing bugs and make the engine feel more self-contained.
 PC_Engine.init({
   update: (dt: number) => {
-    enemy.pos.x += 100 * dt;
-    player.move(dt);
+    if (player.get_flag("alive")) {
+      enemy.position.x += 100 * dt;
+      player.move(dt);
+    }
 
-    if (!messageTransmitted && enemy.pos.x >= PC_Screen.WIDTH - 8) {
-      enemy.send({ message: "I win!", to_ids: [player.id] });
+    if (player.get_flag("alive") && enemy.position.x >= PC_Screen.WIDTH - 16) {
+      enemy.send_message({ message: "I win!", to_ids: [player.id] });
     }
   },
   draw: () => {
@@ -71,7 +75,7 @@ PC_Engine.init({
         PC_Screen.pixel(c, w, c);
       }
     }
-    player.draw();
     enemy.draw();
+    player.draw();
   },
 });

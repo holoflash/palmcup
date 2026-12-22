@@ -5,18 +5,6 @@ type PCEngineConfig = {
   draw: () => void;
 };
 
-type PCKinetic = {
-  entity: "player" | "bot";
-  speed: number;
-  clamp_to_bounds: boolean;
-};
-
-type PCEntityConfig = {
-  kinetic?: PCKinetic;
-  start_pos?: PCVec2;
-  sprite: number[][];
-};
-
 type PCReceivedMessage = {
   message: string;
   on_received: (from_id: number) => void;
@@ -28,13 +16,33 @@ type PCSentMessage = {
   to_ids?: number[];
 };
 
+type PCEntityState = {
+  flags?: Record<string, boolean>;
+  counts?: Record<string, number>;
+};
+
+type PCEntityConfig = {
+  kinetic?: {
+    entity: "player" | "bot";
+    speed: number;
+    clamp_to_bounds: boolean;
+  };
+  state?: PCEntityState;
+  spawn_point?: PCVec2;
+  sprite: number[][];
+};
+
 type PCEntity = {
   id: number;
-  pos: PCVec2;
+  position: PCVec2;
   draw: () => void;
   move: (dt: number) => void;
-  send: (sent_message: PCSentMessage) => void;
-  receive: (received_message: PCReceivedMessage) => void;
+  send_message: (sent_message: PCSentMessage) => void;
+  receive_message: (received_message: PCReceivedMessage) => void;
+  get_flag: (key: string) => boolean;
+  set_flag: (key: string, value: boolean) => void;
+  get_count: (key: string) => number;
+  set_count: (key: string, value: number) => void;
 };
 
 type PCMailSlot = {
@@ -203,19 +211,22 @@ export const PC_Engine = Object.freeze({
 
 export const PC_Entity = Object.freeze({
   create(entity_config: PCEntityConfig): PCEntity {
-    const pos: PCVec2 = {
-      x: entity_config.start_pos?.x ?? 0,
-      y: entity_config.start_pos?.y ?? 0,
+    const position: PCVec2 = {
+      x: entity_config.spawn_point?.x ?? 0,
+      y: entity_config.spawn_point?.y ?? 0,
     };
     const height = entity_config.sprite.length;
     const width = entity_config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
     const id = g_entity_id++;
 
+    const flags: Record<string, boolean> = { ...entity_config.state?.flags };
+    const counts: Record<string, number> = { ...entity_config.state?.counts };
+
     return {
       id,
-      pos,
+      position,
       draw() {
-        sprite(entity_config.sprite, pos.x, pos.y);
+        sprite(entity_config.sprite, position.x, position.y);
       },
       move(dt) {
         // TODO: it's a little awkward coupling moveable and speed together like this
@@ -240,15 +251,15 @@ export const PC_Entity = Object.freeze({
           dy *= inv;
         }
 
-        pos.x += dx * entity_config.kinetic.speed * dt;
-        pos.y += dy * entity_config.kinetic.speed * dt;
+        position.x += dx * entity_config.kinetic.speed * dt;
+        position.y += dy * entity_config.kinetic.speed * dt;
 
         if (entity_config.kinetic.clamp_to_bounds) {
-          pos.x = Math.max(0, Math.min(Math.max(0, WIDTH - width), pos.x));
-          pos.y = Math.max(0, Math.min(Math.max(0, HEIGHT - height), pos.y));
+          position.x = Math.max(0, Math.min(Math.max(0, WIDTH - width), position.x));
+          position.y = Math.max(0, Math.min(Math.max(0, HEIGHT - height), position.y));
         }
       },
-      send({ message, to_ids }) {
+      send_message({ message, to_ids }) {
         const slot = g_mailbox.get(message);
         if (!slot) return;
         for (let i = 0; i < slot.length; i++) {
@@ -258,10 +269,22 @@ export const PC_Entity = Object.freeze({
           entry.on_received(id);
         }
       },
-      receive({ message, on_received, from_ids }) {
+      receive_message({ message, on_received, from_ids }) {
         const slot = g_mailbox.get(message) ?? [];
         slot.push({ owner_id: id, from_ids, on_received });
         g_mailbox.set(message, slot);
+      },
+      get_flag(key) {
+        return flags[key] ?? false;
+      },
+      set_flag(key, value) {
+        flags[key] = value;
+      },
+      get_count(key) {
+        return counts[key] ?? 0;
+      },
+      set_count(key, value) {
+        counts[key] = value;
       },
     };
   },

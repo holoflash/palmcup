@@ -111,7 +111,9 @@ type PCEntityConfig = {
   };
   state?: PCEntityState;
   spawn_point?: PCVec2;
-  sprite: number[][];
+  sprite: string;
+  height: number;
+  width: number;
 };
 
 type PCEntity = {
@@ -133,8 +135,8 @@ const PC_Entity = Object.freeze({
       x: entity_config.spawn_point?.x ?? 0,
       y: entity_config.spawn_point?.y ?? 0,
     };
-    const height = entity_config.sprite.length;
-    const width = entity_config.sprite.reduce((max, row) => Math.max(max, row.length), 0);
+    const height = entity_config.height;
+    const width = entity_config.width;
     const id = g_entity_id++;
 
     const flags: Record<string, boolean> = { ...entity_config.state?.flags };
@@ -144,7 +146,7 @@ const PC_Entity = Object.freeze({
       id,
       position,
       draw() {
-        sprite(entity_config.sprite, position.x, position.y);
+        draw_sprite(entity_config.sprite, position.x, position.y);
       },
       move(dt) {
         // TODO: it's a little awkward coupling moveable and speed together like this
@@ -197,6 +199,11 @@ const PC_Entity = Object.freeze({
 // *********************************
 // PIXELS
 // *********************************
+// All of these are alright really but more user friendly methods
+// for drawing should be exposed!
+// at the very least accepting an array of strings would make things nicer!
+// use hex symbols for the 16 colors 0123456789ABCDEFX
+// make it feel more paint by numbers
 function hex_to_abgr(hex: string): number {
   const n = Number.parseInt(hex.replace("#", ""), 16);
   return (0xff000000 | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
@@ -228,19 +235,44 @@ const PALETTE = Uint32Array.from(
 );
 const TRANSPARENT = -1;
 
+function hex_template_to_sprite(template: string): number[][] {
+  // TODO: derive width and height from the sprite so that the user doesn't have to figure that out
+  const sprite: number[][] = [[]];
+  let row = 0;
+  let col = 0;
+  for (let i = 0; i < template.length; i++) {
+    const hex = template.split("")[i];
+    if (hex.match(/^\s*$/)) continue;
+    if (hex === ".") {
+      sprite.push([]);
+      row++;
+      col = 0;
+      continue;
+    }
+    const token = hex === "-" || isNaN(parseInt(`0x${hex}`)) ? TRANSPARENT : parseInt(`0x${hex}`);
+    sprite[row][col] = token;
+    col++;
+  }
+  return sprite;
+}
+
 // TODO: needs a scale variable!
-function sprite(pixels: number[][], x: number, y: number) {
+export function draw_sprite(hex_template: string, x: number, y: number) {
+  const pixels = hex_template_to_sprite(hex_template);
+
   for (let row = 0; row < pixels.length; row++) {
     if (y + row < 0 || y + row >= HEIGHT) continue;
     for (let col = 0; col < pixels[row].length; col++) {
-      pixel(pixels[row][col], x + col, y + row);
+      draw_pixel(pixels[row][col], x + col, y + row);
     }
   }
 }
 
-function pixel(color: number, x: number, y: number) {
+function draw_pixel(color: number, x: number, y: number) {
+  // as for this check... only valid colors should be passed to this function
+  // should be done in hex_template_to_sprite
   if (color <= TRANSPARENT || color >= PALETTE.length) return;
-  x = Math.floor(x); // Psst... n|0 as a floor shortcut
+  x = Math.floor(x);
   y = Math.floor(y);
 
   if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
@@ -249,7 +281,7 @@ function pixel(color: number, x: number, y: number) {
 // *********************************
 
 // *********************************
-// SCREEN
+// SCREEN - This one is alright!
 // *********************************
 function render(now: number) {
   const dt = Math.min((now - g_last_time) / 1000, MAX_DT);
@@ -279,14 +311,15 @@ export const PC_Screen = Object.freeze({
   clear(color: number) {
     g_pixels.fill(PALETTE[color]);
   },
-  pixel,
+  draw_pixel,
+  draw_sprite,
   HEIGHT,
   WIDTH,
 });
 // *********************************
 
 // *********************************
-// MAIL
+// MAIL - I'm really happy with this right now. Let it be!
 // *********************************
 type PCMailSubscription = {
   message: string;

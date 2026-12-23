@@ -5,30 +5,35 @@
 
 import { PC_Init, PC_Mail, PC_Screen, PC_Vec2 } from "./palmcup";
 
-const playerSprite = [
-  [-1, -1, -1, 3, 3, -1, -1, -1],
-  [-1, -1, -1, 4, 4, -1, -1, -1],
-  [-1, -1, 8, 3, 3, 8, -1, -1],
-  [-1, 8, 8, 8, 8, 8, 8, -1],
-  [-1, 8, 12, 12, 12, 12, 8, -1],
-  [-1, 8, 12, 12, 12, 12, 8, -1],
-  [-1, -1, 12, -1, -1, 12, -1, -1],
-  [-1, -1, 12, -1, -1, 12, -1, -1],
-];
+// Well, not gonna lie, this is not bad for a sprite format!
+// It kinda does feel like drawing now
+// No-one says it has to be numbers easier.
+// depending on the palette, there may be a letter/symbol that nicely represents each color
+const playerSprite = `
+-4-4-4-4-4-4-4-4-4-4-4-4-4-4-4-4-4-4-.
+4-----------------------------------4.
+---FFF--EE--D---CC-CC--BB-A--A--999--.
+4-F--F-E--E-D---C-C-C-B---A--A-9--9-4.
+--FFF--EEEE-D---C---C-B---A--A-999---.
+4-F----E--E-DDD-C---C--BB--AA--9----4.
+-------------------------------------.
+4----------------77-----5-----------4.
+-----------8-8--7--7----5------------.
+4-----------8----77--6--5-----------4.
+-------------------------------------.
+-4-4-4-4-4-4-4-4-4-4-4-4-4-4-4-4-4-4-.
+`;
 
-const enemySprite = [
-  // TODO: Seriously, this is NOT a fun way to draw sprites
-  [15, 15, 15, 15, 15, 15, 15],
-  [-1, 15, 13, 12, 11, 10, 9, 15],
-  [-1, -1, 15, 3, 4, 5, 6, 7, 8, 9, 15, 15],
-  [-1, -1, -1, 15, 11, 10, 9, 8, 7, 6, 5, 15, 15],
-  [-1, -1, -1, -1, 15, 5, 6, 7, 8, 9, 10, 11, 12, 15],
-  [-1, -1, -1, -1, 15, 10, 9, 8, 7, 6, 5, 4, 3, 15, 15, 15],
-  [-1, -1, -1, 15, 4, 5, 6, 7, 8, 9, 10, 11, 11, 15],
-  [-1, -1, 15, 12, 11, 10, 9, 8, 7, 6, 5, 15],
-  [-1, 15, 15, 3, 4, 5, 6, 7, 8, 9, 15, 15],
-  [15, 15, 15, 15, 15, 15, 15, 15],
-];
+const enemySprite = `
+--7777--.
+-747747-.
+74044047.
+77488477.
+--8888--.
+-77--77-.
+-7----7-.
+77----77.
+`;
 
 PC_Init((entity) => {
   const player = entity({
@@ -36,11 +41,17 @@ PC_Init((entity) => {
     kinetic: { entity: "player", speed: 200, wallbound: true },
     spawn_point: PC_Vec2.zero(),
     sprite: playerSprite,
+    // TODO: don't make the user say this
+    // it's already present in the sprite
+    height: 12,
+    width: 37,
   });
 
   const enemy = entity({
     spawn_point: PC_Vec2.new(-1, 100),
     sprite: enemySprite,
+    height: 8,
+    width: 8,
   });
 
   PC_Mail.subscribe(player, {
@@ -63,7 +74,7 @@ PC_Init((entity) => {
         player.move(dt);
       }
 
-      const enemyWon = enemy.position.x >= PC_Screen.WIDTH - 16;
+      const enemyWon = enemy.position.x >= PC_Screen.WIDTH - 8;
       if (player.get_flag("alive") && enemyWon) {
         PC_Mail.send(enemy, { message: "I win!", to_ids: [player.id] });
       }
@@ -71,14 +82,6 @@ PC_Init((entity) => {
 
     draw: () => {
       PC_Screen.clear(0);
-
-      // *** palette ***
-      for (let w = 0; w < PC_Screen.WIDTH; w++) {
-        for (let c = 0; c < 16; c++) {
-          PC_Screen.pixel(c, w, c);
-        }
-      }
-
       enemy.draw();
       player.draw();
     },

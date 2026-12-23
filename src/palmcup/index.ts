@@ -1,14 +1,11 @@
-import type { PCVec2 } from "./vec2";
-
 type PCEngineConfig = {
   update: (dt: number) => void;
   draw: () => void;
 };
 
-type PCReceivedMessage = {
+type PCMailSubscription = {
   message: string;
-  on_received: (from_id: number) => void;
-  from_ids?: number[];
+  on_received: (entity: PCEntity) => void;
 };
 
 type PCSentMessage = {
@@ -25,7 +22,7 @@ type PCEntityConfig = {
   kinetic?: {
     entity: "player" | "bot";
     speed: number;
-    clamp_to_bounds: boolean;
+    wallbound: boolean;
   };
   state?: PCEntityState;
   spawn_point?: PCVec2;
@@ -37,18 +34,10 @@ type PCEntity = {
   position: PCVec2;
   draw: () => void;
   move: (dt: number) => void;
-  send_message: (sent_message: PCSentMessage) => void;
-  receive_message: (received_message: PCReceivedMessage) => void;
   get_flag: (key: string) => boolean;
   set_flag: (key: string, value: boolean) => void;
   get_count: (key: string) => number;
   set_count: (key: string, value: number) => void;
-};
-
-type PCMailSlot = {
-  owner_id: number;
-  from_ids?: number[];
-  on_received: (from_id: number) => void;
 };
 
 function hex_to_abgr(hex: string): number {
@@ -116,7 +105,7 @@ let g_draw: () => void;
 let g_last_time: number;
 let g_elapsed_time = 0;
 let g_entity_id = 0;
-const g_mailbox = new Map<string, PCMailSlot[]>();
+const g_mailbox = new Map<string, Map<number, PCMailSubscription["on_received"]>>();
 
 function render(now: number) {
   const dt = Math.min((now - g_last_time) / 1000, MAX_DT);
@@ -213,6 +202,28 @@ export function PC_Init(
   requestAnimationFrame(render);
 }
 
+function mail_send(sender: PCEntity, { message, to_ids }: PCSentMessage) {
+  const subscribers = g_mailbox.get(message);
+  if (!subscribers) return;
+  for (const [subscriber_id, on_received] of subscribers) {
+    if (to_ids && !to_ids.includes(subscriber_id)) continue;
+    on_received(sender);
+  }
+}
+
+function mail_subscribe(receiver: PCEntity, { message, on_received }: PCMailSubscription) {
+  let subscribers = g_mailbox.get(message);
+  if (!subscribers) {
+    subscribers = new Map();
+    g_mailbox.set(message, subscribers);
+  }
+  subscribers.set(receiver.id, on_received);
+}
+
+function mail_unsubscribe(receiver: PCEntity, message: string) {
+  g_mailbox.get(message)?.delete(receiver.id);
+}
+
 const PC_Entity = Object.freeze({
   create(entity_config: PCEntityConfig): PCEntity {
     const position: PCVec2 = {
@@ -258,25 +269,10 @@ const PC_Entity = Object.freeze({
         position.x += dx * entity_config.kinetic.speed * dt;
         position.y += dy * entity_config.kinetic.speed * dt;
 
-        if (entity_config.kinetic.clamp_to_bounds) {
+        if (entity_config.kinetic.wallbound) {
           position.x = Math.max(0, Math.min(Math.max(0, WIDTH - width), position.x));
           position.y = Math.max(0, Math.min(Math.max(0, HEIGHT - height), position.y));
         }
-      },
-      send_message({ message, to_ids }) {
-        const slot = g_mailbox.get(message);
-        if (!slot) return;
-        for (let i = 0; i < slot.length; i++) {
-          const entry = slot[i];
-          if (to_ids && !to_ids.includes(entry.owner_id)) continue;
-          if (entry.from_ids && !entry.from_ids.includes(id)) continue;
-          entry.on_received(id);
-        }
-      },
-      receive_message({ message, on_received, from_ids }) {
-        const slot = g_mailbox.get(message) ?? [];
-        slot.push({ owner_id: id, from_ids, on_received });
-        g_mailbox.set(message, slot);
       },
       get_flag(key) {
         return flags[key] ?? false;
@@ -294,6 +290,16 @@ const PC_Entity = Object.freeze({
   },
 });
 
+type PCVec2 = { x: number; y: number };
+
+function vec2_zero(): PCVec2 {
+  return { x: 0, y: 0 };
+}
+
+function vec2_new(x: number, y: number): PCVec2 {
+  return { x, y };
+}
+
 export const PC_Screen = Object.freeze({
   clear(color: number) {
     g_pixels.fill(PALETTE[color]);
@@ -302,3 +308,16 @@ export const PC_Screen = Object.freeze({
   HEIGHT,
   WIDTH,
 });
+
+export const PC_Mail = Object.freeze({
+  send: mail_send,
+  subscribe: mail_subscribe,
+  unsubscribe: mail_unsubscribe,
+});
+
+export const PC_Vec2 = Object.freeze({
+  new: vec2_new,
+  zero: vec2_zero,
+});
+
+// TODO: At some point, it might be nice to start splitting this up into smaller files lol

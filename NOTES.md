@@ -11,3 +11,6 @@ This makes code much more readable but worth keeping an eye on and profiling the
 To enable type safety and reduce errors, messages should be registered during init
 and not freely written at call/respond sites.
 Same goes for the flag/count names!
+
+PC_Mail
+The internal naming should be ironed out. Not sure about "message" and ReceivedMessage etc.

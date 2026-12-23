@@ -1,47 +1,58 @@
-// *********************************
-// BUTTONS
-// *********************************
-const BTN = {
-  left: 1 << 0,
-  right: 1 << 1,
-  up: 1 << 2,
-  down: 1 << 3,
-} as const;
-
+// ##############################################
+// TYPES
+// ##############################################
 type PCButton = keyof typeof BTN;
 
-const KEYMAP: Record<string, number> = {
-  ArrowLeft: BTN.left,
-  KeyA: BTN.left,
-  ArrowRight: BTN.right,
-  KeyD: BTN.right,
-  ArrowUp: BTN.up,
-  KeyW: BTN.up,
-  ArrowDown: BTN.down,
-  KeyS: BTN.down,
-};
-
-let g_buttons = 0;
-
-// TODO: might wanna hand this one to the user instead
-function button(b: PCButton): boolean {
-  return (g_buttons & BTN[b]) !== 0;
-}
-// *********************************
-
-// *********************************
-// ENGINE
-// *********************************
 type PCEngineConfig = {
   update: (dt: number) => void;
   draw: () => void;
 };
 
-const WIDTH = 256;
-const HEIGHT = 192;
-const STEP = 1 / 60;
-const MAX_DT = 0.1;
+type PCEntityConfig = {
+  kinetic?: {
+    entity: "player" | "bot";
+    speed: number;
+    wallbound: boolean;
+  };
+  state?: PCEntityState;
+  spawn_point?: PCVec2;
+  sprite: string;
+  height: number;
+  width: number;
+};
 
+type PCEntity = {
+  id: number;
+  position: PCVec2;
+  draw: () => void;
+  move: (dt: number) => void;
+  get_flag: (key: string) => boolean;
+  set_flag: (key: string, value: boolean) => void;
+  get_count: (key: string) => number;
+  set_count: (key: string, value: number) => void;
+};
+
+type PCEntityState = {
+  flags?: Record<string, boolean>;
+  counts?: Record<string, number>;
+};
+
+type PCMailSubscription = {
+  message: string;
+  on_received: (entity: PCEntity) => void;
+};
+
+type PCSentMessage = {
+  message: string;
+  to_ids?: number[];
+};
+
+type PCVec2 = { x: number; y: number };
+
+// ##############################################
+// GLOBALS
+// ##############################################
+let g_buttons = 0;
 let g_initialized = false;
 let g_canvas: HTMLCanvasElement;
 let g_ctx: CanvasRenderingContext2D;
@@ -51,7 +62,45 @@ let g_update: (dt: number) => void;
 let g_draw: () => void;
 let g_last_time: number;
 let g_elapsed_time = 0;
+let g_entity_id = 0;
+const g_mailbox = new Map<string, Map<number, PCMailSubscription["on_received"]>>();
 
+// ##############################################
+// CONSTANTS
+// ##############################################
+const WIDTH = 256;
+const HEIGHT = 192;
+const STEP = 1 / 60;
+const MAX_DT = 0.1;
+// Placeholder palette, not quite what I'm going for though.
+// https://lospec.com/palette-list/commodore64
+// Decided that I want to hardcode the palette
+const PALETTE = Uint32Array.from(
+  [
+    "#000000",
+    "#626262",
+    "#898989",
+    "#adadad",
+    "#ffffff",
+    "#9f4e44",
+    "#cb7e75",
+    "#6d5412",
+    "#a1683c",
+    "#c9d487",
+    "#9ae29b",
+    "#5cab5e",
+    "#6abfc6",
+    "#887ecb",
+    "#50459b",
+    "#a057a3",
+  ],
+  (hex) => hex_to_abgr(hex),
+);
+const TRANSPARENT = -1;
+
+// ##############################################
+// ENGINE
+// ##############################################
 export function PC_Init(
   setup: (entity: (entity_config: PCEntityConfig) => PCEntity) => PCEngineConfig,
 ) {
@@ -98,37 +147,10 @@ export function PC_Init(
   g_last_time = performance.now();
   requestAnimationFrame(render);
 }
-// *********************************
 
-// *********************************
+// ##############################################
 // ENTITY
-// *********************************
-type PCEntityConfig = {
-  kinetic?: {
-    entity: "player" | "bot";
-    speed: number;
-    wallbound: boolean;
-  };
-  state?: PCEntityState;
-  spawn_point?: PCVec2;
-  sprite: string;
-  height: number;
-  width: number;
-};
-
-type PCEntity = {
-  id: number;
-  position: PCVec2;
-  draw: () => void;
-  move: (dt: number) => void;
-  get_flag: (key: string) => boolean;
-  set_flag: (key: string, value: boolean) => void;
-  get_count: (key: string) => number;
-  set_count: (key: string, value: number) => void;
-};
-
-let g_entity_id = 0;
-
+// ##############################################
 const PC_Entity = Object.freeze({
   create(entity_config: PCEntityConfig): PCEntity {
     const position: PCVec2 = {
@@ -194,11 +216,10 @@ const PC_Entity = Object.freeze({
     };
   },
 });
-// *********************************
 
-// *********************************
+// ##############################################
 // PIXELS
-// *********************************
+// ##############################################
 // All of these are alright really but more user friendly methods
 // for drawing should be exposed!
 // at the very least accepting an array of strings would make things nicer!
@@ -208,32 +229,6 @@ function hex_to_abgr(hex: string): number {
   const n = Number.parseInt(hex.replace("#", ""), 16);
   return (0xff000000 | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
 }
-
-// Placeholder palette, not quite what I'm going for though.
-// https://lospec.com/palette-list/commodore64
-// Decided that I want to hardcode the palette
-const PALETTE = Uint32Array.from(
-  [
-    "#000000",
-    "#626262",
-    "#898989",
-    "#adadad",
-    "#ffffff",
-    "#9f4e44",
-    "#cb7e75",
-    "#6d5412",
-    "#a1683c",
-    "#c9d487",
-    "#9ae29b",
-    "#5cab5e",
-    "#6abfc6",
-    "#887ecb",
-    "#50459b",
-    "#a057a3",
-  ],
-  (hex) => hex_to_abgr(hex),
-);
-const TRANSPARENT = -1;
 
 function hex_template_to_sprite(template: string): number[][] {
   // TODO: derive width and height from the sprite so that the user doesn't have to figure that out
@@ -278,11 +273,10 @@ function draw_pixel(color: number, x: number, y: number) {
   if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
   g_pixels[y * WIDTH + x] = PALETTE[color];
 }
-// *********************************
 
-// *********************************
+// ##############################################
 // SCREEN - This one is alright!
-// *********************************
+// ##############################################
 function render(now: number) {
   const dt = Math.min((now - g_last_time) / 1000, MAX_DT);
   g_last_time = now;
@@ -316,28 +310,10 @@ export const PC_Screen = Object.freeze({
   HEIGHT,
   WIDTH,
 });
-// *********************************
 
-// *********************************
+// ##############################################
 // MAIL - I'm really happy with this right now. Let it be!
-// *********************************
-type PCMailSubscription = {
-  message: string;
-  on_received: (entity: PCEntity) => void;
-};
-
-type PCSentMessage = {
-  message: string;
-  to_ids?: number[];
-};
-
-type PCEntityState = {
-  flags?: Record<string, boolean>;
-  counts?: Record<string, number>;
-};
-
-const g_mailbox = new Map<string, Map<number, PCMailSubscription["on_received"]>>();
-
+// ##############################################
 function mail_send(sender: PCEntity, { message, to_ids }: PCSentMessage) {
   const subscribers = g_mailbox.get(message);
   if (!subscribers) return;
@@ -365,13 +341,36 @@ export const PC_Mail = Object.freeze({
   subscribe: mail_subscribe,
   unsubscribe: mail_unsubscribe,
 });
-// *********************************
 
-// *********************************
+// ##############################################
+// BUTTONS
+// ##############################################
+const BTN = {
+  left: 1 << 0,
+  right: 1 << 1,
+  up: 1 << 2,
+  down: 1 << 3,
+} as const;
+
+const KEYMAP: Record<string, number> = {
+  ArrowLeft: BTN.left,
+  KeyA: BTN.left,
+  ArrowRight: BTN.right,
+  KeyD: BTN.right,
+  ArrowUp: BTN.up,
+  KeyW: BTN.up,
+  ArrowDown: BTN.down,
+  KeyS: BTN.down,
+};
+
+// TODO: might wanna hand this one to the user instead
+function button(b: PCButton): boolean {
+  return (g_buttons & BTN[b]) !== 0;
+}
+
+// ##############################################
 // VEC2
-// *********************************
-type PCVec2 = { x: number; y: number };
-
+// ##############################################
 function vec2_zero(): PCVec2 {
   return { x: 0, y: 0 };
 }
@@ -384,6 +383,3 @@ export const PC_Vec2 = Object.freeze({
   new: vec2_new,
   zero: vec2_zero,
 });
-// *********************************
-
-// TODO: At some point, it might be nice to start splitting this up into smaller files lol

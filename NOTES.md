@@ -14,3 +14,9 @@ Same goes for the flag/count names!
 
 PC_Mail
 The internal naming should be ironed out. Not sure about "message" and ReceivedMessage etc.
+
+// can't be kinetic without a sprite!
+// therefore, kinetic should be a property of sprite
+// can't spawn without a sprite
+// therefore spawnpoint should also be a property of sprite
+// keep this type of thinking in future additions^

@@ -5,10 +5,6 @@
 
 import { PC_Init, PC_Mail, PC_Screen, PC_Vec2 } from "./palmcup";
 
-// Well, not gonna lie, this is not bad for a sprite format!
-// It kinda does feel like drawing now
-// No-one says it has to be numbers either.
-// depending on the palette, there may be a letter/symbol that nicely represents each color
 const playerSprite = `
 .4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.
 4...................................4
@@ -55,12 +51,9 @@ PC_Init((entity) => {
     message: "I win!",
     on_received: (senderId) => {
       console.log(`Entity: ${senderId} says - "I Won!"`);
-
       player.set("alive", false);
       gameState.set("gameOver", true);
-      // unsubscribe not really needed here due to condition in update()
-      PC_Mail.unsubscribe(player, "I win!");
-      // Will be used when multiple subscribers exist and need to unsubscribe individually
+      PC_Mail.unsubscribe(player, "I win!"); // unsubscribe not really needed here
     },
   });
 

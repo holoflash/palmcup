@@ -8,11 +8,6 @@ type PCEngineConfig = {
   draw: () => void;
 };
 
-// can't be kinetic without a sprite!
-// therefore, kinetic should be a property of sprite
-// can't spawn without a sprite
-// therefore spawnpoint should also be a property of sprite
-// keep this type of thinking in future additions^
 type PCEntityConfig = {
   state?: object;
   sprite?: PCSpriteConfig;
@@ -78,7 +73,6 @@ const STEP = 1 / 60;
 const MAX_DT = 0.1;
 // Placeholder palette, not quite what I'm going for though.
 // https://lospec.com/palette-list/commodore64
-// Decided that I want to hardcode the palette
 const PALETTE = Uint32Array.from(
   [
     "#000000",
@@ -204,15 +198,10 @@ function create_entity(config: PCEntityConfig): PCBaseEntity {
       draw_sprite(template, position.x, position.y);
     },
     move(dt) {
-      // TODO: it's a little awkward coupling moveable and speed together like this
-      // should be clear for the user that an entity needs speed to move
-      // ...but doesn't need moveable for speed
-      //... hmmmm
       if (!kinetic) return;
       let dx = 0;
       let dy = 0;
 
-      // TODO: entity==="bot" should provide coordinates[] to move too
       if (button("right")) dx += 1;
       if (button("left")) dx -= 1;
       if (button("down")) dy += 1;
@@ -240,18 +229,13 @@ function create_entity(config: PCEntityConfig): PCBaseEntity {
 // ##############################################
 // PIXELS
 // ##############################################
-// All of these are alright really but more user friendly methods
-// for drawing should be exposed!
-// at the very least accepting an array of strings would make things nicer!
-// use hex symbols for the 16 colors 0123456789ABCDEFX
-// make it feel more paint by numbers
 function hex_to_abgr(hex: string): number {
   const n = Number.parseInt(hex.replace("#", ""), 16);
   return (0xff000000 | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
 }
 
 // these two functions below are some BS
-// but they work
+// but they work..I think... Should start writing some tests for stuff like this
 function get_sprite_dimensions(sprite: string): PCVec2 {
   const trimmed_sprite = sprite.split("\n").slice(1, -1);
   const height = trimmed_sprite.length;

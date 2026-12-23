@@ -38,14 +38,15 @@ const enemySprite = `
 PC_Init((entity) => {
   const player = entity({
     state: { flags: { alive: true } },
-    kinetic: { entity: "player", speed: 200, wallbound: true },
-    spawn_point: PC_Vec2.zero(),
-    sprite: playerSprite,
+    sprite: {
+      template: playerSprite,
+      spawn_point: PC_Vec2.zero(),
+      kinetic: { speed: 200, wallbound: true },
+    },
   });
 
   const enemy = entity({
-    spawn_point: PC_Vec2.new(-1, 100),
-    sprite: enemySprite,
+    sprite: { template: enemySprite, spawn_point: PC_Vec2.new(-1, 100) },
   });
 
   PC_Mail.subscribe(player, {

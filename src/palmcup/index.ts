@@ -10,15 +10,20 @@ type PCEngineConfig = {
 
 // can't be kinetic without a sprite!
 // therefore, kinetic should be a property of sprite
+// can't spawn without a sprite
+// therefore spawnpoint should also be a property of sprite
 type PCEntityConfig = {
+  state?: PCEntityState;
+  sprite: PCSpriteConfig;
+};
+
+type PCSpriteConfig = {
+  template: string;
+  spawn_point?: PCVec2;
   kinetic?: {
-    entity: "player" | "bot";
     speed: number;
     wallbound: boolean;
   };
-  state?: PCEntityState;
-  spawn_point?: PCVec2;
-  sprite: string;
 };
 
 type PCEntity = {
@@ -153,42 +158,40 @@ export function PC_Init(
 // ENTITY
 // ##############################################
 const PC_Entity = Object.freeze({
-  create(entity_config: PCEntityConfig): PCEntity {
+  create(config: PCEntityConfig): PCEntity {
     const position: PCVec2 = {
-      x: entity_config.spawn_point?.x ?? 0,
-      y: entity_config.spawn_point?.y ?? 0,
+      x: config.sprite.spawn_point?.x ?? 0,
+      y: config.sprite.spawn_point?.y ?? 0,
     };
-    const sprite_dimensions = get_sprite_dimensions(entity_config.sprite);
+    const sprite_dimensions = get_sprite_dimensions(config.sprite.template);
     const width = sprite_dimensions.x;
     const height = sprite_dimensions.y;
     const id = g_entity_id++;
 
-    const flags: Record<string, boolean> = { ...entity_config.state?.flags };
-    const counts: Record<string, number> = { ...entity_config.state?.counts };
+    const flags: Record<string, boolean> = { ...config.state?.flags };
+    const counts: Record<string, number> = { ...config.state?.counts };
 
     return {
       id,
       position,
       size: sprite_dimensions,
       draw() {
-        draw_sprite(entity_config.sprite, position.x, position.y);
+        draw_sprite(config.sprite.template, position.x, position.y);
       },
       move(dt) {
         // TODO: it's a little awkward coupling moveable and speed together like this
         // should be clear for the user that an entity needs speed to move
         // ...but doesn't need moveable for speed
         //... hmmmm
-        if (!entity_config.kinetic) return;
+        if (!config.sprite.kinetic) return;
         let dx = 0;
         let dy = 0;
 
         // TODO: entity==="bot" should provide coordinates[] to move too
-        if (entity_config.kinetic.entity === "player") {
-          if (button("right")) dx += 1;
-          if (button("left")) dx -= 1;
-          if (button("down")) dy += 1;
-          if (button("up")) dy -= 1;
-        }
+        if (button("right")) dx += 1;
+        if (button("left")) dx -= 1;
+        if (button("down")) dy += 1;
+        if (button("up")) dy -= 1;
 
         if (dx !== 0 && dy !== 0) {
           const inv = Math.SQRT1_2;
@@ -196,10 +199,10 @@ const PC_Entity = Object.freeze({
           dy *= inv;
         }
 
-        position.x += dx * entity_config.kinetic.speed * dt;
-        position.y += dy * entity_config.kinetic.speed * dt;
+        position.x += dx * config.sprite.kinetic.speed * dt;
+        position.y += dy * config.sprite.kinetic.speed * dt;
 
-        if (entity_config.kinetic.wallbound) {
+        if (config.sprite.kinetic.wallbound) {
           position.x = Math.max(0, Math.min(Math.max(0, WIDTH - width), position.x));
           position.y = Math.max(0, Math.min(Math.max(0, HEIGHT - height), position.y));
         }

@@ -105,6 +105,7 @@ const KEYMAP: Record<string, number> = {
   KeyS: BTN.down,
 };
 
+let g_initialized = false;
 let g_buttons = 0;
 let g_canvas: HTMLCanvasElement;
 let g_ctx: CanvasRenderingContext2D;
@@ -165,51 +166,54 @@ function pixel(color: number, x: number, y: number) {
   g_pixels[y * WIDTH + x] = PALETTE[color];
 }
 
-export const PC_Engine = Object.freeze({
-  init({ update, draw }: PCEngineConfig) {
-    g_canvas = document.createElement("canvas");
-    const ctx = g_canvas.getContext("2d");
-    if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
-    g_ctx = ctx;
-    g_canvas.width = WIDTH;
-    g_canvas.height = HEIGHT;
-    g_canvas.style.imageRendering = "pixelated";
-    g_image = g_ctx.createImageData(WIDTH, HEIGHT);
-    g_pixels = new Uint32Array(g_image.data.buffer);
-    g_update = update;
-    g_draw = draw;
+export function PC_Init(
+  setup: (entity: (entity_config: PCEntityConfig) => PCEntity) => PCEngineConfig,
+) {
+  if (g_initialized) throw new Error("Palmcup has already been initialized");
+  g_initialized = true;
+  g_canvas = document.createElement("canvas");
+  const ctx = g_canvas.getContext("2d");
+  if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
+  g_ctx = ctx;
+  g_canvas.width = WIDTH;
+  g_canvas.height = HEIGHT;
+  g_canvas.style.imageRendering = "pixelated";
+  g_image = g_ctx.createImageData(WIDTH, HEIGHT);
+  g_pixels = new Uint32Array(g_image.data.buffer);
+  const { update, draw } = setup(PC_Entity.create);
+  g_update = update;
+  g_draw = draw;
 
-    window.addEventListener("resize", canvas_resize);
+  window.addEventListener("resize", canvas_resize);
 
-    // TODO: attaching these straight to the window might not be a good idea
-    window.addEventListener("keydown", (e) => {
-      const key_mask = KEYMAP[e.code];
-      if (key_mask) {
-        e.preventDefault();
-        g_buttons |= key_mask;
-      }
-    });
-    window.addEventListener("keyup", (e) => {
-      const key_mask = KEYMAP[e.code];
-      if (key_mask) {
-        e.preventDefault();
-        g_buttons &= ~key_mask;
-      }
-    });
+  // TODO: attaching these straight to the window might not be a good idea
+  window.addEventListener("keydown", (e) => {
+    const key_mask = KEYMAP[e.code];
+    if (key_mask) {
+      e.preventDefault();
+      g_buttons |= key_mask;
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    const key_mask = KEYMAP[e.code];
+    if (key_mask) {
+      e.preventDefault();
+      g_buttons &= ~key_mask;
+    }
+  });
 
-    window.addEventListener("blur", () => {
-      g_buttons = 0;
-    });
+  window.addEventListener("blur", () => {
+    g_buttons = 0;
+  });
 
-    document.body.append(g_canvas);
-    canvas_resize();
+  document.body.append(g_canvas);
+  canvas_resize();
 
-    g_last_time = performance.now();
-    requestAnimationFrame(render);
-  },
-});
+  g_last_time = performance.now();
+  requestAnimationFrame(render);
+}
 
-export const PC_Entity = Object.freeze({
+const PC_Entity = Object.freeze({
   create(entity_config: PCEntityConfig): PCEntity {
     const position: PCVec2 = {
       x: entity_config.spawn_point?.x ?? 0,

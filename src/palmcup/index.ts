@@ -8,6 +8,8 @@ type PCEngineConfig = {
   draw: () => void;
 };
 
+// can't be kinetic without a sprite!
+// therefore, kinetic should be a property of sprite
 type PCEntityConfig = {
   kinetic?: {
     entity: "player" | "bot";
@@ -17,13 +19,12 @@ type PCEntityConfig = {
   state?: PCEntityState;
   spawn_point?: PCVec2;
   sprite: string;
-  height: number;
-  width: number;
 };
 
 type PCEntity = {
   id: number;
   position: PCVec2;
+  size: PCVec2;
   draw: () => void;
   move: (dt: number) => void;
   get_flag: (key: string) => boolean;
@@ -157,8 +158,9 @@ const PC_Entity = Object.freeze({
       x: entity_config.spawn_point?.x ?? 0,
       y: entity_config.spawn_point?.y ?? 0,
     };
-    const height = entity_config.height;
-    const width = entity_config.width;
+    const sprite_dimensions = get_sprite_dimensions(entity_config.sprite);
+    const width = sprite_dimensions.x;
+    const height = sprite_dimensions.y;
     const id = g_entity_id++;
 
     const flags: Record<string, boolean> = { ...entity_config.state?.flags };
@@ -167,6 +169,7 @@ const PC_Entity = Object.freeze({
     return {
       id,
       position,
+      size: sprite_dimensions,
       draw() {
         draw_sprite(entity_config.sprite, position.x, position.y);
       },
@@ -230,22 +233,31 @@ function hex_to_abgr(hex: string): number {
   return (0xff000000 | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
 }
 
+// these two functions below are some BS
+// but they work
+function get_sprite_dimensions(sprite: string): PCVec2 {
+  const trimmed_sprite = sprite.split("\n").slice(1, -1);
+  const height = trimmed_sprite.length;
+  const width = trimmed_sprite.reduce((max, row) => Math.max(max, row.length), 0);
+  return PC_Vec2.new(width, height);
+}
+
 function hex_template_to_sprite(template: string): number[][] {
-  // TODO: derive width and height from the sprite so that the user doesn't have to figure that out
   const sprite: number[][] = [[]];
   let row = 0;
   let col = 0;
   for (let i = 0; i < template.length; i++) {
     const hex = template.split("")[i];
-    if (hex.match(/^\s*$/)) continue;
-    if (hex === ".") {
+    // if it's the start of a new row
+    if (i > 0 && hex === "\n") {
       sprite.push([]);
       row++;
       col = 0;
       continue;
     }
-    const token = hex === "-" || isNaN(parseInt(`0x${hex}`)) ? TRANSPARENT : parseInt(`0x${hex}`);
-    sprite[row][col] = token;
+    // otherwise ignore
+    if (hex.match(/^\s*$/)) continue;
+    sprite[row][col] = isNaN(parseInt(`0x${hex}`)) ? TRANSPARENT : parseInt(`0x${hex}`);
     col++;
   }
   return sprite;
@@ -254,7 +266,6 @@ function hex_template_to_sprite(template: string): number[][] {
 // TODO: needs a scale variable!
 export function draw_sprite(hex_template: string, x: number, y: number) {
   const pixels = hex_template_to_sprite(hex_template);
-
   for (let row = 0; row < pixels.length; row++) {
     if (y + row < 0 || y + row >= HEIGHT) continue;
     for (let col = 0; col < pixels[row].length; col++) {
@@ -263,9 +274,9 @@ export function draw_sprite(hex_template: string, x: number, y: number) {
   }
 }
 
+// remember, since this one can called by user,
+// we need to check for valid color
 function draw_pixel(color: number, x: number, y: number) {
-  // as for this check... only valid colors should be passed to this function
-  // should be done in hex_template_to_sprite
   if (color <= TRANSPARENT || color >= PALETTE.length) return;
   x = Math.floor(x);
   y = Math.floor(y);

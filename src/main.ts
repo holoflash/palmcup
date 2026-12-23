@@ -36,8 +36,10 @@ const enemySprite = `
 `;
 
 PC_Init((entity) => {
+  const gameState = entity({ state: { gameOver: false } });
+
   const player = entity({
-    state: { flags: { alive: true } },
+    state: { alive: true },
     sprite: {
       template: playerSprite,
       spawn_point: PC_Vec2.zero(),
@@ -51,11 +53,11 @@ PC_Init((entity) => {
 
   PC_Mail.subscribe(player, {
     message: "I win!",
-    on_received: (sender) => {
-      console.log(`Entity: ${sender.id} says - "I Won!"`);
-      console.log(`Sender coordinates: x:${sender.position.x | 0}; y: ${sender.position.y}`);
+    on_received: (senderId) => {
+      console.log(`Entity: ${senderId} says - "I Won!"`);
 
-      player.set_flag("alive", false);
+      player.set("alive", false);
+      gameState.set("gameOver", true);
       // unsubscribe not really needed here due to condition in update()
       PC_Mail.unsubscribe(player, "I win!");
       // Will be used when multiple subscribers exist and need to unsubscribe individually
@@ -64,13 +66,13 @@ PC_Init((entity) => {
 
   return {
     update: (dt: number) => {
-      if (player.get_flag("alive")) {
+      if (player.get("alive")) {
         enemy.position.x += 100 * dt;
         player.move(dt);
       }
 
       const enemyWon = enemy.position.x >= PC_Screen.WIDTH - 8;
-      if (player.get_flag("alive") && enemyWon) {
+      if (player.get("alive") && enemyWon) {
         PC_Mail.send(enemy, { message: "I win!", to_ids: [player.id] });
       }
     },

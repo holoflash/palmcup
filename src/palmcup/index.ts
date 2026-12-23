@@ -12,9 +12,10 @@ type PCEngineConfig = {
 // therefore, kinetic should be a property of sprite
 // can't spawn without a sprite
 // therefore spawnpoint should also be a property of sprite
+// keep this type of thinking in future additions^
 type PCEntityConfig = {
-  state?: PCEntityState;
-  sprite: PCSpriteConfig;
+  state?: object;
+  sprite?: PCSpriteConfig;
 };
 
 type PCSpriteConfig = {
@@ -26,26 +27,23 @@ type PCSpriteConfig = {
   };
 };
 
-type PCEntity = {
-  id: number;
+type PCBaseEntity = { id: number };
+
+type PCEntity = PCBaseEntity & {
   position: PCVec2;
   size: PCVec2;
   draw: () => void;
   move: (dt: number) => void;
-  get_flag: (key: string) => boolean;
-  set_flag: (key: string, value: boolean) => void;
-  get_count: (key: string) => number;
-  set_count: (key: string, value: number) => void;
 };
 
-type PCEntityState = {
-  flags?: Record<string, boolean>;
-  counts?: Record<string, number>;
+type PCState<S> = {
+  get<K extends keyof S>(key: K): S[K];
+  set<K extends keyof S>(key: K, value: S[K]): void;
 };
 
 type PCMailSubscription = {
   message: string;
-  on_received: (entity: PCEntity) => void;
+  on_received: (from_id: number) => void;
 };
 
 type PCSentMessage = {
@@ -107,9 +105,7 @@ const TRANSPARENT = -1;
 // ##############################################
 // ENGINE
 // ##############################################
-export function PC_Init(
-  setup: (entity: (entity_config: PCEntityConfig) => PCEntity) => PCEngineConfig,
-) {
+export function PC_Init(setup: (entity: typeof create_entity) => PCEngineConfig) {
   if (g_initialized) throw new Error("Palmcup has already been initialized");
   g_initialized = true;
   g_canvas = document.createElement("canvas");
@@ -121,7 +117,7 @@ export function PC_Init(
   g_canvas.style.imageRendering = "pixelated";
   g_image = g_ctx.createImageData(WIDTH, HEIGHT);
   g_pixels = new Uint32Array(g_image.data.buffer);
-  const { update, draw } = setup(PC_Entity.create);
+  const { update, draw } = setup(create_entity);
   g_update = update;
   g_draw = draw;
 
@@ -155,73 +151,91 @@ export function PC_Init(
 }
 
 // ##############################################
+// STATE
+// ##############################################
+function attach_state(target: PCBaseEntity, state?: object) {
+  if (!state) return;
+  const values: Record<string, unknown> = { ...state };
+
+  Object.assign(target, {
+    get: (key: string) => values[key],
+    set: (key: string, value: unknown) => {
+      values[key] = value;
+    },
+  });
+}
+
+// ##############################################
 // ENTITY
 // ##############################################
-const PC_Entity = Object.freeze({
-  create(config: PCEntityConfig): PCEntity {
-    const position: PCVec2 = {
-      x: config.sprite.spawn_point?.x ?? 0,
-      y: config.sprite.spawn_point?.y ?? 0,
-    };
-    const sprite_dimensions = get_sprite_dimensions(config.sprite.template);
-    const width = sprite_dimensions.x;
-    const height = sprite_dimensions.y;
-    const id = g_entity_id++;
 
-    const flags: Record<string, boolean> = { ...config.state?.flags };
-    const counts: Record<string, number> = { ...config.state?.counts };
+// "My eyes, the goggles do nothing!"
 
-    return {
-      id,
-      position,
-      size: sprite_dimensions,
-      draw() {
-        draw_sprite(config.sprite.template, position.x, position.y);
-      },
-      move(dt) {
-        // TODO: it's a little awkward coupling moveable and speed together like this
-        // should be clear for the user that an entity needs speed to move
-        // ...but doesn't need moveable for speed
-        //... hmmmm
-        if (!config.sprite.kinetic) return;
-        let dx = 0;
-        let dy = 0;
+/* SPRITE & STATE */ function create_entity<S extends object>(config: {
+  sprite: PCSpriteConfig;
+  state: S;
+}): PCEntity & PCState<S>;
+/* SPRITE ONLY */ function create_entity(config: {
+  sprite: PCSpriteConfig;
+  state?: never;
+}): PCEntity;
+/* STATE ONLY */ function create_entity<S extends object>(config: {
+  sprite?: never;
+  state: S;
+}): PCBaseEntity & PCState<S>;
 
-        // TODO: entity==="bot" should provide coordinates[] to move too
-        if (button("right")) dx += 1;
-        if (button("left")) dx -= 1;
-        if (button("down")) dy += 1;
-        if (button("up")) dy -= 1;
+function create_entity(config: PCEntityConfig): PCBaseEntity {
+  const id = g_entity_id++;
 
-        if (dx !== 0 && dy !== 0) {
-          const inv = Math.SQRT1_2;
-          dx *= inv;
-          dy *= inv;
-        }
+  if (!config.sprite) {
+    const base: PCBaseEntity = { id };
+    attach_state(base, config.state);
+    return base;
+  }
 
-        position.x += dx * config.sprite.kinetic.speed * dt;
-        position.y += dy * config.sprite.kinetic.speed * dt;
+  const { template, spawn_point, kinetic } = config.sprite;
+  const position: PCVec2 = { x: spawn_point?.x ?? 0, y: spawn_point?.y ?? 0 };
 
-        if (config.sprite.kinetic.wallbound) {
-          position.x = Math.max(0, Math.min(Math.max(0, WIDTH - width), position.x));
-          position.y = Math.max(0, Math.min(Math.max(0, HEIGHT - height), position.y));
-        }
-      },
-      get_flag(key) {
-        return flags[key] ?? false;
-      },
-      set_flag(key, value) {
-        flags[key] = value;
-      },
-      get_count(key) {
-        return counts[key] ?? 0;
-      },
-      set_count(key, value) {
-        counts[key] = value;
-      },
-    };
-  },
-});
+  const entity: PCEntity = {
+    id,
+    position,
+    size: get_sprite_dimensions(template),
+    draw() {
+      draw_sprite(template, position.x, position.y);
+    },
+    move(dt) {
+      // TODO: it's a little awkward coupling moveable and speed together like this
+      // should be clear for the user that an entity needs speed to move
+      // ...but doesn't need moveable for speed
+      //... hmmmm
+      if (!kinetic) return;
+      let dx = 0;
+      let dy = 0;
+
+      // TODO: entity==="bot" should provide coordinates[] to move too
+      if (button("right")) dx += 1;
+      if (button("left")) dx -= 1;
+      if (button("down")) dy += 1;
+      if (button("up")) dy -= 1;
+
+      if (dx !== 0 && dy !== 0) {
+        const inv = Math.SQRT1_2;
+        dx *= inv;
+        dy *= inv;
+      }
+
+      position.x += dx * kinetic.speed * dt;
+      position.y += dy * kinetic.speed * dt;
+
+      if (kinetic.wallbound) {
+        position.x = Math.max(0, Math.min(Math.max(0, WIDTH - this.size.x), position.x));
+        position.y = Math.max(0, Math.min(Math.max(0, HEIGHT - this.size.y), position.y));
+      }
+    },
+  };
+  attach_state(entity, config.state);
+  return entity;
+}
 
 // ##############################################
 // PIXELS
@@ -267,7 +281,7 @@ function hex_template_to_sprite(template: string): number[][] {
 }
 
 // TODO: needs a scale variable!
-export function draw_sprite(hex_template: string, x: number, y: number) {
+function draw_sprite(hex_template: string, x: number, y: number) {
   const pixels = hex_template_to_sprite(hex_template);
   for (let row = 0; row < pixels.length; row++) {
     if (y + row < 0 || y + row >= HEIGHT) continue;
@@ -326,18 +340,18 @@ export const PC_Screen = Object.freeze({
 });
 
 // ##############################################
-// MAIL - I'm really happy with this right now. Let it be!
+// MAIL
 // ##############################################
-function mail_send(sender: PCEntity, { message, to_ids }: PCSentMessage) {
+function mail_send(sender: PCBaseEntity, { message, to_ids }: PCSentMessage) {
   const subscribers = g_mailbox.get(message);
   if (!subscribers) return;
   for (const [subscriber_id, on_received] of subscribers) {
     if (to_ids && !to_ids.includes(subscriber_id)) continue;
-    on_received(sender);
+    on_received(sender.id);
   }
 }
 
-function mail_subscribe(receiver: PCEntity, { message, on_received }: PCMailSubscription) {
+function mail_subscribe(receiver: PCBaseEntity, { message, on_received }: PCMailSubscription) {
   let subscribers = g_mailbox.get(message);
   if (!subscribers) {
     subscribers = new Map();
@@ -346,7 +360,7 @@ function mail_subscribe(receiver: PCEntity, { message, on_received }: PCMailSubs
   subscribers.set(receiver.id, on_received);
 }
 
-function mail_unsubscribe(receiver: PCEntity, message: string) {
+function mail_unsubscribe(receiver: PCBaseEntity, message: string) {
   g_mailbox.get(message)?.delete(receiver.id);
 }
 

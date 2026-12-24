@@ -243,7 +243,7 @@ function get_sprite_dimensions(sprite: string): PCVec2 {
   return PC_Vec2.new(width, height);
 }
 
-function hex_template_to_sprite(template: string): number[][] {
+export function template_to_sprite(template: string): number[][] {
   const sprite: number[][] = [[]];
   let row = 0;
   let col = 0;
@@ -266,7 +266,7 @@ function hex_template_to_sprite(template: string): number[][] {
 
 // TODO: needs a scale variable!
 function draw_sprite(hex_template: string, x: number, y: number) {
-  const pixels = hex_template_to_sprite(hex_template);
+  const pixels = template_to_sprite(hex_template);
   for (let row = 0; row < pixels.length; row++) {
     if (y + row < 0 || y + row >= HEIGHT) continue;
     for (let col = 0; col < pixels[row].length; col++) {

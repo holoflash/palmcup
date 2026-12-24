@@ -46,6 +46,9 @@ type PCSentMessage = {
   to_ids?: number[];
 };
 
+type PCSprite = number[][];
+type PCSpriteTemplate = string;
+
 type PCVec2 = { x: number; y: number };
 
 // ##############################################
@@ -189,13 +192,17 @@ function create_entity(config: PCEntityConfig): PCBaseEntity {
 
   const { template, spawn_point, kinetic } = config.sprite;
   const position: PCVec2 = { x: spawn_point?.x ?? 0, y: spawn_point?.y ?? 0 };
+  const pixels = template_to_sprite(template);
+  const width = Math.max(...pixels.map((row) => row.length));
+  const height = pixels.length;
+  const sprite_dimensions = PC_Vec2.new(width, height);
 
   const entity: PCEntity = {
     id,
     position,
-    size: get_sprite_dimensions(template),
+    size: sprite_dimensions,
     draw() {
-      draw_sprite(template, position.x, position.y);
+      draw_sprite(pixels, position.x, position.y);
     },
     move(dt) {
       if (!kinetic) return;
@@ -234,43 +241,25 @@ function hex_to_abgr(hex: string): number {
   return (0xff000000 | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
 }
 
-// these two functions below are some BS
-// but they work..I think... Should start writing some tests for stuff like this
-function get_sprite_dimensions(sprite: string): PCVec2 {
-  const trimmed_sprite = sprite.split("\n").slice(1, -1);
-  const height = trimmed_sprite.length;
-  const width = trimmed_sprite.reduce((max, row) => Math.max(max, row.length), 0);
-  return PC_Vec2.new(width, height);
-}
-
-export function template_to_sprite(template: string): number[][] {
-  const sprite: number[][] = [[]];
-  let row = 0;
-  let col = 0;
-  for (let i = 0; i < template.length; i++) {
-    const hex = template.split("")[i];
-    // if it's the start of a new row
-    if (i > 0 && hex === "\n") {
-      sprite.push([]);
-      row++;
-      col = 0;
-      continue;
-    }
-    // otherwise ignore
-    if (hex.match(/^\s*$/)) continue;
-    sprite[row][col] = isNaN(parseInt(`0x${hex}`)) ? TRANSPARENT : parseInt(`0x${hex}`);
-    col++;
-  }
-  return sprite;
+// exported for tests should not be exported to the user later
+export function template_to_sprite(template: PCSpriteTemplate): PCSprite {
+  return template
+    .trim()
+    .split("\n")
+    .map((row) =>
+      Array.from(row.replace(/\s/g, ""), (hex) => {
+        const token = Number.parseInt(hex, 16);
+        return Number.isNaN(token) ? TRANSPARENT : token;
+      }),
+    );
 }
 
 // TODO: needs a scale variable!
-function draw_sprite(hex_template: string, x: number, y: number) {
-  const pixels = template_to_sprite(hex_template);
-  for (let row = 0; row < pixels.length; row++) {
+function draw_sprite(sprite: PCSprite, x: number, y: number) {
+  for (let row = 0; row < sprite.length; row++) {
     if (y + row < 0 || y + row >= HEIGHT) continue;
-    for (let col = 0; col < pixels[row].length; col++) {
-      draw_pixel(pixels[row][col], x + col, y + row);
+    for (let col = 0; col < sprite[row].length; col++) {
+      draw_pixel(sprite[row][col], x + col, y + row);
     }
   }
 }

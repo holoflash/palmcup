@@ -255,6 +255,8 @@ export function template_to_sprite(template: PCSpriteTemplate): PCSprite {
 }
 
 // TODO: needs a scale variable!
+// TODO: there's no reason for the sprite to be a two dimensional array at this point
+// should be stuffed in a one dimensional typed array and the use of draw_pixel reconsidered
 function draw_sprite(sprite: PCSprite, x: number, y: number) {
   for (let row = 0; row < sprite.length; row++) {
     if (y + row < 0 || y + row >= HEIGHT) continue;

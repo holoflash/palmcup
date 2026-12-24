@@ -48,3 +48,12 @@ test("Converts non-palette symbols to -1 ", () => {
     [9, 10, 11, -1, 12, 13, 14, 15, -1],
   ]);
 });
+
+test("Works with non-template strings", () => {
+  const sprite = template_to_sprite("012  345678\n9 a bcd   \nef");
+  expect(sprite).toStrictEqual([
+    [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    [9, 10, 11, 12, 13],
+    [14, 15],
+  ]);
+});

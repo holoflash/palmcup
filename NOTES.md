@@ -17,3 +17,10 @@ Same goes for the flag/count names!
 
 I think I'll leave it to the user to handle game state how ever they want
 and only give them the update/draw loops, sprite/tile/map editing and audio.
+
+### COLLISION 
+
+What if user declares which indices in the tilemap are collidable:
+ eg: collidable: [0,4]
+ Then, when the map is being processed, a second collision map is generated using all the tiles
+ with indices within the provided range.

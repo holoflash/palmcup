@@ -75,30 +75,30 @@ const g_mailbox = new Map<string, Map<number, PCMailSubscription["on_received"]>
 // CONSTANTS
 // ##############################################
 const WIDTH = 320;
-const HEIGHT = 256;
+const HEIGHT = 240;
 const STEP = 1 / 60;
 const MAX_DT = 0.1;
-// Placeholder palette, not quite what I'm going for though.
-// https://lospec.com/palette-list/microsoft-vga
+// Placeholder palette:
+// https://lospec.com/palette-list/mia16
 const PALETTE = Uint32Array.from(
   [
     //TRANSPARENT -1
-    "#000000", // 0
-    "#800000", // 1
-    "#008000", // 2
-    "#808000", // 3
-    "#000080", // 4
-    "#800080", // 5
-    "#008080", // 6
-    "#c0c0c0", // 7
-    "#808080", // 8
-    "#e83131", // 9
-    "#00ff00", // A
-    "#0000ff", // B
-    "#ffff00", // C
-    "#ff00ff", // D
-    "#00ffff", // E
-    "#ffffff", // F
+    "#0e0d0d", // 0
+    "#4f4e4d", // 1
+    "#9b9a98", // 2
+    "#efeeec", // 3
+    "#232934", // 4
+    "#b2ccd6", // 5
+    "#5d2b26", // 6
+    "#e9c786", // 7
+    "#9e514d", // 8
+    "#db7d59", // 9
+    "#00835e", // A
+    "#7fba5c", // B
+    "#56729d", // C
+    "#66a5d2", // D
+    "#42378a", // E
+    "#cb66b8", // F
   ],
   (hex) => hex_to_abgr(hex),
 );
@@ -186,10 +186,10 @@ function create_sprite(config: PCSpriteConfig): PCEntity {
         dx *= inv;
         dy *= inv;
       }
-      pos.x += dx * kinetic.speed * dt;
-      pos.y += dy * kinetic.speed * dt;
-      // TODO: maybe
-      this.dir = { x: dx, y: dy };
+      pos.x += (dx * kinetic.speed * dt) | 0; // Flooring prevents tearing
+      pos.y += (dy * kinetic.speed * dt) | 0;
+
+      this.dir = { x: dx, y: dy }; // maybe ?
 
       if (kinetic.wallbound) {
         pos.x = Math.max(0, Math.min(Math.max(0, WIDTH - this.size.x), pos.x));

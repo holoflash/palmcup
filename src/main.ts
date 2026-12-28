@@ -3,77 +3,103 @@
 // ** Stuff like this can later live in an examples folder **
 // **********************************************************
 
-import { PC_Init, PC_Mail, PC_Screen, PC_Vec2 } from "./palmcup";
+import { create_world, PC_Init, PC_Screen, PC_Vec2 } from "./palmcup";
 
 const playerSprite = `
-.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.
-4...................................4
-...FFF..EE..D...CC.CC..BB.A..A..999
-4.F..F.E..E.D...C.C.C.B...A..A.9..9.4
-..FFF..EEEE.D...C...C.B...A..A.999
-4.F....E..E.DDD.C...C..BB..AA..9....4
-.
-4................77.....5...........4
-...........8.8..7..7....5
-4...........8....77..6..5...........4
-.
-.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.4.
+...0000
+..077770
+.07477470
+0740440470
+0774884770
+.00888800
+.07700770
+.070..070
+0770..0770
+000....00
 `;
 
-const enemySprite = `
-..7777
-.747747
-74044047
-77488477
-..8888
-.77..77
-.7....7
-77....77
+// TODO: add a way to fill with solid color instead of tile
+const mapTemplate = `
+00000000000000000000000000000000000000000000000000000
+00011110011101110001111100000000000000000000000000000
+00010000001001001001000000000000000000000000000000000
+00011110001001001001111100000000000000000000000000000
+00000010001001001001000000000000002222000000000000000
+00011110011101110001111100000000002222000000000000000
+00000000000000000000000000000000002222000000000001111
+00000000000000000000000000000000002222000000000001111
+00000000000000000000000000000000002222000000000001111
+00000000000000000000000000000000000022000000000001111
+00000000000000000000000000000000000022222000000001111
+00000000000000000000000000000000000022222000000001111
+00000011110111111111000000000000000022222000000001111
+00000000000000000000000000000000000000000000000001111
+00000000000000000000100000000000000000000000000001111
+00000000000000000000011100000000000000000000000001111
+00000000000000000000000010000000000000000000000001111
+00000000011100000000011000000100100000000011111111111
+00000000011100000000011000000100100000001111111111111
+11111111111111111111111111111111111111111111111111111
+11111111111111111111111111111111111111111111111111111
+11111111111111111111111111111111111111111111111111111
+11111111111111111111111111111111111111111111111111111
+11111111111111111111111111111111111111111111111111111
 `;
+
+const myTileset = [
+  `
+  eeeeeeee
+  eeeeeeee 
+  eeeeeeee
+  eeeeeeee 
+  eeeeeeee 
+  eeeeeeee 
+  eeeeeeee 
+  eeeeeeee 
+  `,
+  `
+  25555552
+  52000025
+  502ee205
+  50e22e05
+  50e22e05
+  502ee205
+  52000025
+  25555552
+  `,
+  `
+  12463548
+  22222228
+  22222208
+  22222208
+  22222208
+  22222208
+  22222228
+  85555558
+  `,
+];
 
 PC_Init((entity) => {
-  const gameState = entity({ state: { gameOver: false } });
+  const map = create_world({ tile_size: 8, tile_set: myTileset, map_template: mapTemplate });
 
   const player = entity({
     state: { alive: true },
     sprite: {
       template: playerSprite,
-      spawn_point: PC_Vec2.zero(),
+      spawn_point: PC_Vec2.new(0, 100),
       kinetic: { speed: 200, wallbound: true },
-    },
-  });
-
-  const enemy = entity({
-    sprite: { template: enemySprite, spawn_point: PC_Vec2.new(-1, 100) },
-  });
-
-  PC_Mail.subscribe(player, {
-    message: "I win!",
-    on_received: (senderId) => {
-      console.log(`Entity: ${senderId} says - "I Won!"`);
-      player.set("alive", false);
-      gameState.set("gameOver", true);
-      PC_Mail.unsubscribe(player, "I win!"); // unsubscribe not really needed here
     },
   });
 
   return {
     update: (dt: number) => {
-      if (player.get("alive")) {
-        enemy.position.x += 100 * dt;
-        player.move(dt);
-      }
-
-      const enemyWon = enemy.position.x >= PC_Screen.WIDTH - 8;
-      if (player.get("alive") && enemyWon) {
-        PC_Mail.send(enemy, { message: "I win!", to_ids: [player.id] });
-      }
+      player.move(dt);
+      map.offset.x = -(player.position.x * dt * 20) | 0;
     },
 
     draw: () => {
       PC_Screen.clear(0);
-
-      enemy.draw();
+      map.draw();
       player.draw();
     },
   };

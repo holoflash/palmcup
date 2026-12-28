@@ -26,6 +26,7 @@ type PCBaseEntity = { id: number };
 
 type PCEntity = PCBaseEntity & {
   position: PCVec2;
+  direction?: PCVec2;
   size: PCVec2;
   draw: () => void;
   move: (dt: number) => void;
@@ -51,6 +52,17 @@ type PCSpriteTemplate = string;
 
 type PCVec2 = { x: number; y: number };
 
+type PCWorldConfig = {
+  tile_size: number;
+  tile_set: string[];
+  map_template: string;
+};
+
+type PCWorld = {
+  offset: PCVec2;
+  draw: () => void;
+};
+
 // ##############################################
 // GLOBALS
 // ##############################################
@@ -70,8 +82,8 @@ const g_mailbox = new Map<string, Map<number, PCMailSubscription["on_received"]>
 // ##############################################
 // CONSTANTS
 // ##############################################
-const WIDTH = 256;
-const HEIGHT = 192;
+const WIDTH = 320;
+const HEIGHT = 180;
 const STEP = 1 / 60;
 const MAX_DT = 0.1;
 // Placeholder palette, not quite what I'm going for though.
@@ -180,7 +192,6 @@ function attach_state(target: PCBaseEntity, state?: object) {
   sprite?: never;
   state: S;
 }): PCBaseEntity & PCState<S>;
-
 function create_entity(config: PCEntityConfig): PCBaseEntity {
   const id = g_entity_id++;
 
@@ -219,9 +230,10 @@ function create_entity(config: PCEntityConfig): PCBaseEntity {
         dx *= inv;
         dy *= inv;
       }
-
       position.x += dx * kinetic.speed * dt;
       position.y += dy * kinetic.speed * dt;
+      // TODO: maybe
+      this.direction = { x: dx, y: dy };
 
       if (kinetic.wallbound) {
         position.x = Math.max(0, Math.min(Math.max(0, WIDTH - this.size.x), position.x));
@@ -231,6 +243,33 @@ function create_entity(config: PCEntityConfig): PCBaseEntity {
   };
   attach_state(entity, config.state);
   return entity;
+}
+
+// ##############################################
+// WORLD
+// ##############################################
+export function create_world(config: PCWorldConfig): PCWorld {
+  const { map_template, tile_set, tile_size } = config;
+  const offset = { x: 0, y: 0 };
+  const map_sprite = template_to_sprite(map_template);
+
+  return {
+    offset,
+    draw() {
+      // bro, doing this on every frame....?
+      map_sprite.forEach((row, y) => {
+        row.forEach((col, x) => {
+          if (col >= 0 && col < tile_set.length) {
+            draw_sprite(
+              template_to_sprite(tile_set[col]),
+              x * tile_size + offset.x,
+              y * tile_size + offset.y,
+            );
+          }
+        });
+      });
+    },
+  };
 }
 
 // ##############################################

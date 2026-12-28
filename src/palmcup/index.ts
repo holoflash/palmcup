@@ -8,11 +8,6 @@ type PCEngineConfig = {
   draw: () => void;
 };
 
-type PCEntityConfig = {
-  state?: object;
-  sprite?: PCSpriteConfig;
-};
-
 type PCSpriteConfig = {
   template: string;
   spawn_point?: PCVec2;
@@ -25,16 +20,12 @@ type PCSpriteConfig = {
 type PCBaseEntity = { id: number };
 
 type PCEntity = PCBaseEntity & {
-  position: PCVec2;
-  direction?: PCVec2;
+  id: number;
+  pos: PCVec2;
+  dir?: PCVec2;
   size: PCVec2;
   draw: () => void;
   move: (dt: number) => void;
-};
-
-type PCState<S> = {
-  get<K extends keyof S>(key: K): S[K];
-  set<K extends keyof S>(key: K, value: S[K]): void;
 };
 
 type PCMailSubscription = {
@@ -60,6 +51,7 @@ type PCWorldConfig = {
 
 type PCWorld = {
   offset: PCVec2;
+  grid_coords: (cell_row: number, cell_col: number) => PCVec2;
   draw: () => void;
 };
 
@@ -83,29 +75,30 @@ const g_mailbox = new Map<string, Map<number, PCMailSubscription["on_received"]>
 // CONSTANTS
 // ##############################################
 const WIDTH = 320;
-const HEIGHT = 180;
+const HEIGHT = 256;
 const STEP = 1 / 60;
 const MAX_DT = 0.1;
 // Placeholder palette, not quite what I'm going for though.
-// https://lospec.com/palette-list/commodore64
+// https://lospec.com/palette-list/microsoft-vga
 const PALETTE = Uint32Array.from(
   [
-    "#000000",
-    "#626262",
-    "#898989",
-    "#adadad",
-    "#ffffff",
-    "#9f4e44",
-    "#cb7e75",
-    "#6d5412",
-    "#a1683c",
-    "#c9d487",
-    "#9ae29b",
-    "#5cab5e",
-    "#6abfc6",
-    "#887ecb",
-    "#50459b",
-    "#a057a3",
+    //TRANSPARENT -1
+    "#000000", // 0
+    "#800000", // 1
+    "#008000", // 2
+    "#808000", // 3
+    "#000080", // 4
+    "#800080", // 5
+    "#008080", // 6
+    "#c0c0c0", // 7
+    "#808080", // 8
+    "#e83131", // 9
+    "#00ff00", // A
+    "#0000ff", // B
+    "#ffff00", // C
+    "#ff00ff", // D
+    "#00ffff", // E
+    "#ffffff", // F
   ],
   (hex) => hex_to_abgr(hex),
 );
@@ -114,7 +107,7 @@ const TRANSPARENT = -1;
 // ##############################################
 // ENGINE
 // ##############################################
-export function PC_Init(setup: (entity: typeof create_entity) => PCEngineConfig) {
+export function PC_Init({ update, draw }: PCEngineConfig) {
   if (g_initialized) throw new Error("Palmcup has already been initialized");
   g_initialized = true;
   g_canvas = document.createElement("canvas");
@@ -126,7 +119,6 @@ export function PC_Init(setup: (entity: typeof create_entity) => PCEngineConfig)
   g_canvas.style.imageRendering = "pixelated";
   g_image = g_ctx.createImageData(WIDTH, HEIGHT);
   g_pixels = new Uint32Array(g_image.data.buffer);
-  const { update, draw } = setup(create_entity);
   g_update = update;
   g_draw = draw;
 
@@ -160,60 +152,24 @@ export function PC_Init(setup: (entity: typeof create_entity) => PCEngineConfig)
 }
 
 // ##############################################
-// STATE
-// ##############################################
-function attach_state(target: PCBaseEntity, state?: object) {
-  if (!state) return;
-  const values: Record<string, unknown> = { ...state };
-
-  Object.assign(target, {
-    get: (key: string) => values[key],
-    set: (key: string, value: unknown) => {
-      values[key] = value;
-    },
-  });
-}
-
-// ##############################################
 // ENTITY
 // ##############################################
-
-// "My eyes, the goggles do nothing!"
-
-/* SPRITE & STATE */ function create_entity<S extends object>(config: {
-  sprite: PCSpriteConfig;
-  state: S;
-}): PCEntity & PCState<S>;
-/* SPRITE ONLY */ function create_entity(config: {
-  sprite: PCSpriteConfig;
-  state?: never;
-}): PCEntity;
-/* STATE ONLY */ function create_entity<S extends object>(config: {
-  sprite?: never;
-  state: S;
-}): PCBaseEntity & PCState<S>;
-function create_entity(config: PCEntityConfig): PCBaseEntity {
+function create_sprite(config: PCSpriteConfig): PCEntity {
   const id = g_entity_id++;
 
-  if (!config.sprite) {
-    const base: PCBaseEntity = { id };
-    attach_state(base, config.state);
-    return base;
-  }
-
-  const { template, spawn_point, kinetic } = config.sprite;
-  const position: PCVec2 = { x: spawn_point?.x ?? 0, y: spawn_point?.y ?? 0 };
+  const { template, spawn_point, kinetic } = config;
+  const pos: PCVec2 = { x: spawn_point?.x ?? 0, y: spawn_point?.y ?? 0 };
   const pixels = template_to_sprite(template);
   const width = Math.max(...pixels.map((row) => row.length));
   const height = pixels.length;
   const sprite_dimensions = PC_Vec2.new(width, height);
 
-  const entity: PCEntity = {
+  return {
     id,
-    position,
+    pos,
     size: sprite_dimensions,
     draw() {
-      draw_sprite(pixels, position.x, position.y);
+      draw_sprite(pixels, pos.x, pos.y);
     },
     move(dt) {
       if (!kinetic) return;
@@ -230,19 +186,17 @@ function create_entity(config: PCEntityConfig): PCBaseEntity {
         dx *= inv;
         dy *= inv;
       }
-      position.x += dx * kinetic.speed * dt;
-      position.y += dy * kinetic.speed * dt;
+      pos.x += dx * kinetic.speed * dt;
+      pos.y += dy * kinetic.speed * dt;
       // TODO: maybe
-      this.direction = { x: dx, y: dy };
+      this.dir = { x: dx, y: dy };
 
       if (kinetic.wallbound) {
-        position.x = Math.max(0, Math.min(Math.max(0, WIDTH - this.size.x), position.x));
-        position.y = Math.max(0, Math.min(Math.max(0, HEIGHT - this.size.y), position.y));
+        pos.x = Math.max(0, Math.min(Math.max(0, WIDTH - this.size.x), pos.x));
+        pos.y = Math.max(0, Math.min(Math.max(0, HEIGHT - this.size.y), pos.y));
       }
     },
   };
-  attach_state(entity, config.state);
-  return entity;
 }
 
 // ##############################################
@@ -256,7 +210,6 @@ export function create_world(config: PCWorldConfig): PCWorld {
   return {
     offset,
     draw() {
-      // bro, doing this on every frame....?
       map_sprite.forEach((row, y) => {
         row.forEach((col, x) => {
           if (col >= 0 && col < tile_set.length) {
@@ -268,6 +221,9 @@ export function create_world(config: PCWorldConfig): PCWorld {
           }
         });
       });
+    },
+    grid_coords(cell_row, cell_col) {
+      return { x: cell_col * tile_size, y: cell_row * tile_size };
     },
   };
 }
@@ -305,8 +261,6 @@ function draw_sprite(sprite: PCSprite, x: number, y: number) {
   }
 }
 
-// remember, since this one can called by user,
-// we need to check for valid color
 function draw_pixel(color: number, x: number, y: number) {
   if (color <= TRANSPARENT || color >= PALETTE.length) return;
   x = Math.floor(x);
@@ -317,7 +271,7 @@ function draw_pixel(color: number, x: number, y: number) {
 }
 
 // ##############################################
-// SCREEN - This one is alright!
+// SCREEN
 // ##############################################
 function render(now: number) {
   const dt = Math.min((now - g_last_time) / 1000, MAX_DT);
@@ -424,4 +378,9 @@ function vec2_new(x: number, y: number): PCVec2 {
 export const PC_Vec2 = Object.freeze({
   new: vec2_new,
   zero: vec2_zero,
+});
+
+export const PC_Entity = Object.freeze({
+  sprite: create_sprite,
+  world: create_world,
 });

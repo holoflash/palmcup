@@ -20,7 +20,6 @@ type PCSpriteConfig = {
 type PCBaseEntity = { id: number };
 
 type PCEntity = PCBaseEntity & {
-  id: number;
   pos: PCVec2;
   dir?: PCVec2;
   size: PCVec2;
@@ -50,7 +49,7 @@ type PCWorldConfig = {
 };
 
 type PCWorld = {
-  offset: PCVec2;
+  tile_size: number;
   grid_coords: (cell_row: number, cell_col: number) => PCVec2;
   draw: () => void;
 };
@@ -204,20 +203,16 @@ function create_sprite(config: PCSpriteConfig): PCEntity {
 // ##############################################
 export function create_world(config: PCWorldConfig): PCWorld {
   const { map_template, tile_set, tile_size } = config;
-  const offset = { x: 0, y: 0 };
   const map_sprite = template_to_sprite(map_template);
 
   return {
-    offset,
+    tile_size,
     draw() {
       map_sprite.forEach((row, y) => {
         row.forEach((col, x) => {
           if (col >= 0 && col < tile_set.length) {
-            draw_sprite(
-              template_to_sprite(tile_set[col]),
-              x * tile_size + offset.x,
-              y * tile_size + offset.y,
-            );
+            // TODO: don't do this here in the draw loop!!
+            draw_sprite(template_to_sprite(tile_set[col]), x * tile_size, y * tile_size);
           }
         });
       });

@@ -3,8 +3,34 @@
 // ** Stuff like this can later live in an examples folder **
 // **********************************************************
 
-import { PC_Entity, PC_Init, PC_Screen } from "./palmcup";
+import { PC_Init, PC_Canvas, PC_Entity, PC_TileMap } from "./palmcup";
+import { key_pressed } from "./palmcup/input";
 
+// the heart of the engine:
+PC_Init({
+  update: (dt: number) => {
+    let dx = 0;
+    let dy = 0;
+
+    if (key_pressed("right")) dx += 1;
+    if (key_pressed("left")) dx -= 1;
+    if (key_pressed("up")) dy -= 1;
+    if (key_pressed("down")) dy += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      player.move(dt, dx, dy);
+    }
+  },
+
+  draw: () => {
+    PC_Canvas.clear(0);
+    map.draw();
+    player.draw();
+    PC_Canvas.draw_rect(100, 100, 16, 4);
+  },
+});
+
+// User defined game art and entity/map config:
 const playerSprite = `
 ........00000000........
 .......0999999990......
@@ -93,29 +119,17 @@ const myTileset = [
   `,
 ];
 
-const map = PC_Entity.world({
+const map = PC_TileMap({
   tile_size: 8,
   tile_set: myTileset,
   map_template: mapTemplate,
 });
 
-const player = PC_Entity.sprite({
+const player = PC_Entity({
   template: playerSprite,
   spawn_point: map.grid_coords(22, 2),
   kinetic: {
     speed: 400,
     wallbound: true,
-  },
-});
-
-PC_Init({
-  update: (dt: number) => {
-    player.move(dt);
-  },
-
-  draw: () => {
-    PC_Screen.clear(0);
-    map.draw();
-    player.draw();
   },
 });

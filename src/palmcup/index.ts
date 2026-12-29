@@ -1,8 +1,9 @@
 // ##############################################
 // TYPES
-// ##############################################
-type PCButton = keyof typeof BTN;
 
+import { attach_listeners } from "./input";
+
+// ##############################################
 type PCEngineConfig = {
   update: (dt: number) => void;
   draw: () => void;
@@ -17,24 +18,13 @@ type PCSpriteConfig = {
   };
 };
 
-type PCBaseEntity = { id: number };
-
-type PCEntity = PCBaseEntity & {
+type PCEntity = {
+  id: number;
   pos: PCVec2;
   dir?: PCVec2;
   size: PCVec2;
   draw: () => void;
-  move: (dt: number) => void;
-};
-
-type PCMailSubscription = {
-  message: string;
-  on_received: (from_id: number) => void;
-};
-
-type PCSentMessage = {
-  message: string;
-  to_ids?: number[];
+  move: (dt: number, dx?: number, dy?: number) => void;
 };
 
 type PCSprite = number[][];
@@ -57,7 +47,6 @@ type PCWorld = {
 // ##############################################
 // GLOBALS
 // ##############################################
-let g_buttons = 0;
 let g_initialized = false;
 let g_canvas: HTMLCanvasElement;
 let g_ctx: CanvasRenderingContext2D;
@@ -68,7 +57,6 @@ let g_draw: () => void;
 let g_last_time: number;
 let g_elapsed_time = 0;
 let g_entity_id = 0;
-const g_mailbox = new Map<string, Map<number, PCMailSubscription["on_received"]>>();
 
 // ##############################################
 // CONSTANTS
@@ -106,6 +94,30 @@ const TRANSPARENT = -1;
 // ##############################################
 // ENGINE
 // ##############################################
+function canvas_resize() {
+  const scale = Math.max(
+    1,
+    Math.floor(Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT)),
+  );
+  g_canvas.style.width = `${WIDTH * scale}px`;
+  g_canvas.style.height = `${HEIGHT * scale}px`;
+}
+
+function render(now: number) {
+  const dt = Math.min((now - g_last_time) / 1000, MAX_DT);
+  g_last_time = now;
+
+  g_elapsed_time += dt;
+  while (g_elapsed_time >= STEP) {
+    g_update(STEP);
+    g_elapsed_time -= STEP;
+  }
+
+  g_draw();
+  g_ctx.putImageData(g_image, 0, 0);
+  requestAnimationFrame(render);
+}
+
 export function PC_Init({ update, draw }: PCEngineConfig) {
   if (g_initialized) throw new Error("Palmcup has already been initialized");
   g_initialized = true;
@@ -123,25 +135,7 @@ export function PC_Init({ update, draw }: PCEngineConfig) {
 
   window.addEventListener("resize", canvas_resize);
 
-  // TODO: attaching these straight to the window might not be a good idea
-  window.addEventListener("keydown", (e) => {
-    const key_mask = KEYMAP[e.code];
-    if (key_mask) {
-      e.preventDefault();
-      g_buttons |= key_mask;
-    }
-  });
-  window.addEventListener("keyup", (e) => {
-    const key_mask = KEYMAP[e.code];
-    if (key_mask) {
-      e.preventDefault();
-      g_buttons &= ~key_mask;
-    }
-  });
-
-  window.addEventListener("blur", () => {
-    g_buttons = 0;
-  });
+  attach_listeners();
 
   document.body.append(g_canvas);
   canvas_resize();
@@ -153,7 +147,7 @@ export function PC_Init({ update, draw }: PCEngineConfig) {
 // ##############################################
 // ENTITY
 // ##############################################
-function create_sprite(config: PCSpriteConfig): PCEntity {
+export function PC_Entity(config: PCSpriteConfig): PCEntity {
   const id = g_entity_id++;
 
   const { template, spawn_point, kinetic } = config;
@@ -161,7 +155,7 @@ function create_sprite(config: PCSpriteConfig): PCEntity {
   const pixels = template_to_sprite(template);
   const width = Math.max(...pixels.map((row) => row.length));
   const height = pixels.length;
-  const sprite_dimensions = PC_Vec2.new(width, height);
+  const sprite_dimensions = { x: width, y: height };
 
   return {
     id,
@@ -170,49 +164,46 @@ function create_sprite(config: PCSpriteConfig): PCEntity {
     draw() {
       draw_sprite(pixels, pos.x, pos.y);
     },
-    move(dt) {
+    move(dt, dx = 0, dy = 0) {
       if (!kinetic) return;
-      let dx = 0;
-      let dy = 0;
 
-      if (button("right")) dx += 1;
-      if (button("left")) dx -= 1;
-      if (button("down")) dy += 1;
-      if (button("up")) dy -= 1;
-
-      if (dx !== 0 && dy !== 0) {
-        const inv = Math.SQRT1_2;
-        dx *= inv;
-        dy *= inv;
+      const len = Math.hypot(dx, dy);
+      if (len > 1) {
+        dx /= len;
+        dy /= len;
       }
-      pos.x += (dx * kinetic.speed * dt) | 0; // Flooring prevents tearing
-      pos.y += (dy * kinetic.speed * dt) | 0;
 
-      this.dir = { x: dx, y: dy }; // maybe ?
+      pos.x += dx * kinetic.speed * dt;
+      pos.y += dy * kinetic.speed * dt;
+
+      this.dir = { x: dx, y: dy };
 
       if (kinetic.wallbound) {
-        pos.x = Math.max(0, Math.min(Math.max(0, WIDTH - this.size.x), pos.x));
-        pos.y = Math.max(0, Math.min(Math.max(0, HEIGHT - this.size.y), pos.y));
+        const maxX = Math.max(0, WIDTH - this.size.x);
+        const maxY = Math.max(0, HEIGHT - this.size.y);
+        pos.x = Math.max(0, Math.min(maxX, pos.x));
+        pos.y = Math.max(0, Math.min(maxY, pos.y));
       }
     },
   };
 }
 
 // ##############################################
-// WORLD
+// TILEMAP
 // ##############################################
-export function create_world(config: PCWorldConfig): PCWorld {
+export function PC_TileMap(config: PCWorldConfig): PCWorld {
   const { map_template, tile_set, tile_size } = config;
   const map_sprite = template_to_sprite(map_template);
+  const tiles = tile_set.map(template_to_sprite);
 
   return {
     tile_size,
     draw() {
       map_sprite.forEach((row, y) => {
-        row.forEach((col, x) => {
-          if (col >= 0 && col < tile_set.length) {
-            // TODO: don't do this here in the draw loop!!
-            draw_sprite(template_to_sprite(tile_set[col]), x * tile_size, y * tile_size);
+        row.forEach((tile, x) => {
+          const sprite = tiles[tile];
+          if (sprite) {
+            draw_sprite(sprite, x * tile_size, y * tile_size);
           }
         });
       });
@@ -224,7 +215,7 @@ export function create_world(config: PCWorldConfig): PCWorld {
 }
 
 // ##############################################
-// PIXELS
+// DRAWING
 // ##############################################
 function hex_to_abgr(hex: string): number {
   const n = Number.parseInt(hex.replace("#", ""), 16);
@@ -265,117 +256,27 @@ function draw_pixel(color: number, x: number, y: number) {
   g_pixels[y * WIDTH + x] = PALETTE[color];
 }
 
-// ##############################################
-// SCREEN
-// ##############################################
-function render(now: number) {
-  const dt = Math.min((now - g_last_time) / 1000, MAX_DT);
-  g_last_time = now;
-
-  g_elapsed_time += dt;
-  while (g_elapsed_time >= STEP) {
-    g_update(STEP);
-    g_elapsed_time -= STEP;
+function draw_rect(x: number, y: number, size: number, color: number) {
+  for (let py = y; py < y + size; py++) {
+    for (let px = x; px < x + size; px++) {
+      g_pixels[py * WIDTH + px] = PALETTE[color];
+    }
   }
-
-  g_draw();
-  g_ctx.putImageData(g_image, 0, 0);
-  requestAnimationFrame(render);
 }
 
-function canvas_resize() {
-  const scale = Math.max(
-    1,
-    Math.floor(Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT)),
-  );
-  g_canvas.style.width = `${WIDTH * scale}px`;
-  g_canvas.style.height = `${HEIGHT * scale}px`;
-}
-
-export const PC_Screen = Object.freeze({
+export const PC_Canvas = Object.freeze({
   clear(color: number) {
     g_pixels.fill(PALETTE[color]);
   },
   draw_pixel,
   draw_sprite,
+  draw_rect,
   HEIGHT,
   WIDTH,
+  PALETTE,
 });
 
 // ##############################################
-// MAIL
+// RE-EXPORTS
 // ##############################################
-function mail_send(sender: PCBaseEntity, { message, to_ids }: PCSentMessage) {
-  const subscribers = g_mailbox.get(message);
-  if (!subscribers) return;
-  for (const [subscriber_id, on_received] of subscribers) {
-    if (to_ids && !to_ids.includes(subscriber_id)) continue;
-    on_received(sender.id);
-  }
-}
-
-function mail_subscribe(receiver: PCBaseEntity, { message, on_received }: PCMailSubscription) {
-  let subscribers = g_mailbox.get(message);
-  if (!subscribers) {
-    subscribers = new Map();
-    g_mailbox.set(message, subscribers);
-  }
-  subscribers.set(receiver.id, on_received);
-}
-
-function mail_unsubscribe(receiver: PCBaseEntity, message: string) {
-  g_mailbox.get(message)?.delete(receiver.id);
-}
-
-export const PC_Mail = Object.freeze({
-  send: mail_send,
-  subscribe: mail_subscribe,
-  unsubscribe: mail_unsubscribe,
-});
-
-// ##############################################
-// BUTTONS
-// ##############################################
-const BTN = {
-  left: 1 << 0,
-  right: 1 << 1,
-  up: 1 << 2,
-  down: 1 << 3,
-} as const;
-
-const KEYMAP: Record<string, number> = {
-  ArrowLeft: BTN.left,
-  KeyA: BTN.left,
-  ArrowRight: BTN.right,
-  KeyD: BTN.right,
-  ArrowUp: BTN.up,
-  KeyW: BTN.up,
-  ArrowDown: BTN.down,
-  KeyS: BTN.down,
-};
-
-// TODO: might wanna hand this one to the user instead
-function button(b: PCButton): boolean {
-  return (g_buttons & BTN[b]) !== 0;
-}
-
-// ##############################################
-// VEC2
-// ##############################################
-function vec2_zero(): PCVec2 {
-  return { x: 0, y: 0 };
-}
-
-function vec2_new(x: number, y: number): PCVec2 {
-  return { x, y };
-}
-
-export const PC_Vec2 = Object.freeze({
-  new: vec2_new,
-  zero: vec2_zero,
-});
-
-export const PC_Entity = Object.freeze({
-  sprite: create_sprite,
-  world: create_world,
-});
+export * as PC_Mail from "./mail";

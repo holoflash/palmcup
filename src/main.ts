@@ -4,7 +4,7 @@
 // **********************************************************
 
 import { PC_Init, PC_Canvas, PC_Entity, PC_TileMap } from "./palmcup";
-import { key_pressed } from "./palmcup/input";
+import { key_held, key_pressed } from "./palmcup/input";
 
 // the heart of the engine:
 PC_Init({
@@ -12,10 +12,14 @@ PC_Init({
     let dx = 0;
     let dy = 0;
 
-    if (key_pressed("right")) dx += 1;
-    if (key_pressed("left")) dx -= 1;
-    if (key_pressed("up")) dy -= 1;
-    if (key_pressed("down")) dy += 1;
+    if (key_held("right")) dx += 1;
+    if (key_held("left")) dx -= 1;
+    if (key_held("up")) dy -= 1;
+    if (key_held("down")) dy += 1;
+
+    if (key_pressed("space")) {
+      console.log("JUMP!");
+    }
 
     if (dx !== 0 || dy !== 0) {
       player.move(dt, dx, dy);

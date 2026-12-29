@@ -1,7 +1,7 @@
 // ##############################################
 // TYPES
 
-import { attach_listeners } from "./input";
+import { attach_listeners, step_input } from "./input";
 
 // ##############################################
 type PCEngineConfig = {
@@ -110,6 +110,7 @@ function render(now: number) {
   g_elapsed_time += dt;
   while (g_elapsed_time >= STEP) {
     g_update(STEP);
+    step_input();
     g_elapsed_time -= STEP;
   }
 

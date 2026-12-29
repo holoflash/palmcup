@@ -4,35 +4,8 @@
 // **********************************************************
 
 import { PC_Init, PC_Canvas, PC_Entity, PC_TileMap } from "./palmcup";
+import { PC_SoundBank, PC_Note } from "./palmcup/audio";
 import { key_held, key_pressed } from "./palmcup/input";
-
-// the heart of the engine:
-PC_Init({
-  update: (dt: number) => {
-    let dx = 0;
-    let dy = 0;
-
-    if (key_held("right")) dx += 1;
-    if (key_held("left")) dx -= 1;
-    if (key_held("up")) dy -= 1;
-    if (key_held("down")) dy += 1;
-
-    if (key_pressed("space")) {
-      console.log("JUMP!");
-    }
-
-    if (dx !== 0 || dy !== 0) {
-      player.move(dt, dx, dy);
-    }
-  },
-
-  draw: () => {
-    PC_Canvas.clear(0);
-    map.draw();
-    player.draw();
-    PC_Canvas.draw_rect(100, 100, 16, 4);
-  },
-});
 
 // User defined game art and entity/map config:
 const playerSprite = `
@@ -57,11 +30,11 @@ const playerSprite = `
 // TODO: add a way to fill with solid color instead of tile
 const mapTemplate = `
 0000000000000000000000000000000000000000
-0001101011001110011001101100111010001000
-0010001010101000100010001010101010001000
-0011101010101110111010001100101010001000
-0000202020202000002020002020202020002000
-0222002022002220220002202020222022202220
+0000011101110100010001011010101110000000
+0000010101010100011011010010101020000000
+0000022002220200020102020020202200000000
+0000020002020200020002020020202000000000
+0000020002020222020002022022202000000000
 0000000000000000000000000000000000000000
 0000000000000000000000000000000000000000
 0000000000000000000000000000000000000000
@@ -135,5 +108,66 @@ const player = PC_Entity({
   kinetic: {
     speed: 400,
     wallbound: true,
+  },
+});
+
+const sounds = await PC_SoundBank({
+  tick: {
+    wave: "sawtooth",
+    length: 1.0,
+    gain: 0.05,
+    attack: 0.0,
+    decay: 0.1,
+    notes: [
+      PC_Note(60, 0.0, 0.1),
+      PC_Note(74, 0.1, 0.2),
+      PC_Note(76, 0.2, 0.3),
+      PC_Note(79, 0.3, 0.4),
+      PC_Note(80, 0.4, 0.5),
+      PC_Note(82, 0.5, 1.0, 60),
+    ],
+  },
+  walk: {
+    wave: [0, 1, 2, 3, 4],
+    length: 0.01,
+    gain: 0.02,
+    attack: 0.0,
+    decay: 0.01,
+    notes: [PC_Note(60, 0.0, 0.01, 100)],
+  },
+});
+
+let time = 0;
+// the heart of the engine:
+PC_Init({
+  update: (dt: number) => {
+    let dx = 0;
+    let dy = 0;
+
+    if (key_held("right")) dx += 1;
+    if (key_held("left")) dx -= 1;
+    if (key_held("up")) dy -= 1;
+    if (key_held("down")) dy += 1;
+
+    if (key_pressed("space")) {
+      sounds.play("tick");
+    }
+    if (key_pressed("up") || key_pressed("down") || key_pressed("left") || key_pressed("right")) {
+      sounds.play("walk");
+    }
+    if (dx !== 0 || dy !== 0) {
+      player.move(dt, dx, dy);
+    }
+    time += dt;
+  },
+
+  draw: () => {
+    PC_Canvas.clear(0);
+    map.draw();
+    const s = Math.sin(time * 2) * 6;
+    for (let i = 0; i < 16; i++) {
+      PC_Canvas.draw_rect((80 - i / 2) | 0, (100 + s * i) | 0, 16 + i, 16 + i, i);
+    }
+    player.draw();
   },
 });

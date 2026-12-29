@@ -174,8 +174,8 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
         dy /= len;
       }
 
-      pos.x += dx * kinetic.speed * dt;
-      pos.y += dy * kinetic.speed * dt;
+      pos.x += (dx * kinetic.speed * dt) | 0;
+      pos.y += (dy * kinetic.speed * dt) | 0;
 
       this.dir = { x: dx, y: dy };
 
@@ -257,9 +257,9 @@ function draw_pixel(color: number, x: number, y: number) {
   g_pixels[y * WIDTH + x] = PALETTE[color];
 }
 
-function draw_rect(x: number, y: number, size: number, color: number) {
-  for (let py = y; py < y + size; py++) {
-    for (let px = x; px < x + size; px++) {
+function draw_rect(x: number, y: number, w: number, h: number, color: number) {
+  for (let py = y; py < y + h; py++) {
+    for (let px = x; px < x + w; px++) {
       g_pixels[py * WIDTH + px] = PALETTE[color];
     }
   }

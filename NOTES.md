@@ -21,6 +21,7 @@ What if user declares which indices in the tilemap are collidable:
  eg: collidable: [0,4]
  Then, when the map is being processed, a second collision map is generated using all the tiles
  with indices within the provided range.
+ *NOW THAT CAMERA IS IN PLACE* this is ready to go too!
 
 ---
 

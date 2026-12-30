@@ -10,6 +10,11 @@ Intentionally limited and basic - to aid creativity by constraints.
 
 At the very least - an abstraction layer over the typical things I always end up rewriting when spinning up a new Canvas 2D project.
 
+## How to use
+
+There's no npm package for palmcup yet. To play around with it, copy over the `src/palmcup/` folder into your project and paste example code in `src/main.ts` into your program's entry point. 
+I'll write a proper how-to and tutorial once I've settled on some decisions.
+
 ### what's with the name palmcup?
 
 Inspired by [Diogenes](https://en.wikipedia.org/wiki/Diogenes) casting away his bowl after realizing that he can use his hands to hold and drink water. Used here as a symbol of minimalism and strict elimination of anything excess.

@@ -27,6 +27,7 @@ const playerSprite = `
 .....00000000000000...
 `;
 
+// TODO make an extension that colors the numbers by the palette
 // TODO: add a way to fill with solid color instead of tile
 const mapTemplate = `
 0000000000000000000000000000000000000000
@@ -127,6 +128,7 @@ const sounds = await PC_SoundBank({
       PC_Note(82, 0.5, 1.0, 60),
     ],
   },
+
   walk: {
     wave: [0, 1, 2, 3, 4],
     length: 0.01,

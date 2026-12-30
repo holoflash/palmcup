@@ -9,22 +9,22 @@ import { key_held, key_pressed } from "./palmcup/input";
 
 // User defined game art and entity/map config:
 const playerSprite = `
-........00000000........
-.......0999999990......
-......088889988880......
-.....09300399300390.....
-.....09300399300390.....
-.....09933999933990.....
-....0099988888899900....
-....0999033333309990....
-.....09998888889990.....
-.....08999888899980.....
-......089999999980....
-.....08889999998880....
-....0998880000888990...
-....0899988888899990..
-....0999999999999990.
-.....00000000000000...
+....00000000....
+...0999999990...
+..088889988880..
+.09300399300390.
+.09300399300390.
+.09933999933990.
+0099988888899900
+0999033333309990
+.09998888889990.
+.08999888899980.
+..089999999980..
+.08889999998880.
+0998880000888990
+0899988888899990
+0999999999999990
+.00000000000000.
 `;
 
 const mapTemplate = `
@@ -100,7 +100,7 @@ const player = PC_Entity({
   spawn_point: { x: 8, y: 176 },
   kinetic: {
     speed: 400,
-    wallbound: true,
+    solid: true,
   },
 });
 
@@ -138,10 +138,12 @@ PC_Init((create_world, create_camera) => {
     sy: player.pos.y,
   });
 
-  let time = 0;
-
   return {
     update: (dt: number) => {
+      if (key_pressed("space")) {
+        sounds.play("hello");
+      }
+
       let dx = 0;
       let dy = 0;
 
@@ -150,31 +152,17 @@ PC_Init((create_world, create_camera) => {
       if (key_held("up")) dy -= 1;
       if (key_held("down")) dy += 1;
 
-      if (key_pressed("space")) {
-        sounds.play("hello");
-      }
-
       if (dx !== 0 || dy !== 0) {
-        player.move(dt, dx, dy);
+        player.move(dt, dx, dy, world);
       }
-      time += dt;
 
       camera.follow(player);
-
-      if (world.is_colliding(player.pos, player.size)) {
-        sounds.play("alarm");
-      }
     },
 
     draw: () => {
       PC_Canvas.clear(0);
       world.draw();
-      const s = Math.sin(time * 2) * 6;
       player.draw();
-
-      for (let i = 0; i < 16; i++) {
-        PC_Canvas.draw_rect((80 - i / 2) | 0, (100 + s * i) | 0, 16 + i, 16 + i, i);
-      }
     },
   };
 });

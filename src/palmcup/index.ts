@@ -24,7 +24,7 @@ type PCSpriteConfig = {
   spawn_point?: PCVec2;
   kinetic?: {
     speed: number;
-    wallbound: boolean;
+    solid: boolean;
   };
 };
 
@@ -34,7 +34,7 @@ type PCEntity = {
   dir?: PCVec2;
   size: { h: number; w: number };
   draw: () => void;
-  move: (dt: number, dx?: number, dy?: number) => void;
+  move: (dt: number, dx?: number, dy?: number, world?: PCWorld) => void;
 };
 
 type PCSprite = number[][];
@@ -214,18 +214,19 @@ function render(now: number) {
 // ##############################################
 export function PC_Entity(config: PCSpriteConfig): PCEntity {
   const id = g_entity_id++;
-
   const { template, spawn_point, kinetic } = config;
+
   const pos: PCVec2 = { x: spawn_point?.x ?? 0, y: spawn_point?.y ?? 0 };
   const pixels = template_to_sprite(template);
-  const width = Math.max(...pixels.map((row) => row.length));
-  const height = pixels.length;
-  const sprite_dimensions = { w: width, h: height };
+  const size = {
+    w: Math.max(...pixels.map((row) => row.length)),
+    h: pixels.length,
+  };
 
   return {
     id,
     pos,
-    size: sprite_dimensions,
+    size,
     draw() {
       draw_sprite(pixels, pos.x, pos.y);
     },
@@ -238,16 +239,30 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
         dy /= len;
       }
 
-      pos.x += (dx * kinetic.speed * dt) | 0;
-      pos.y += (dy * kinetic.speed * dt) | 0;
-
       this.dir = { x: dx, y: dy };
 
-      if (kinetic.wallbound) {
-        const maxX = Math.max(0, g_width - this.size.w);
-        const maxY = Math.max(0, g_height - this.size.h);
-        pos.x = Math.max(0, Math.min(maxX, pos.x));
-        pos.y = Math.max(0, Math.min(maxY, pos.y));
+      const scale = kinetic.speed * dt;
+      const step_x = (dx * scale) | 0;
+      const step_y = (dy * scale) | 0;
+
+      const x_direction = Math.sign(step_x);
+      for (let i = 0; i < Math.abs(step_x); i++) {
+        const next_x = pos.x + x_direction;
+
+        if (kinetic.solid && (next_x < 0 || next_x > g_width - size.w)) break; // check walls
+        if (g_world?.is_colliding({ x: next_x, y: pos.y }, size)) break;
+
+        pos.x = next_x;
+      }
+
+      const y_direction = Math.sign(step_y);
+      for (let i = 0; i < Math.abs(step_y); i++) {
+        const next_y = pos.y + y_direction;
+
+        if (kinetic.solid && (next_y < 0 || next_y > g_height - size.h)) break; // check walls
+        if (g_world?.is_colliding({ x: pos.x, y: next_y }, size)) break;
+
+        pos.y = next_y;
       }
     },
   };
@@ -284,6 +299,7 @@ function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCW
       return { x: cell_col * tile_size, y: cell_row * tile_size };
     },
     coords_to_grid(position) {
+      // TODO: Put this on PC_Screen?
       return {
         row: Math.floor(position.y / tile_size),
         col: Math.floor(position.x / tile_size),
@@ -292,9 +308,9 @@ function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCW
     // TODO: once collision boxes are in place, use that instead of size
     is_colliding(position, size) {
       const min_col = Math.floor(position.x / tile_size);
-      const max_col = Math.floor((position.x + Math.max(0, size.w - 0.1)) / tile_size);
+      const max_col = Math.floor((position.x + Math.max(0, size.w - 0.00001)) / tile_size);
       const min_row = Math.floor(position.y / tile_size);
-      const max_row = Math.floor((position.y + Math.max(0, size.h - 0.1)) / tile_size);
+      const max_row = Math.floor((position.y + Math.max(0, size.h - 0.00001)) / tile_size);
 
       for (let row = min_row; row <= max_row; row++) {
         const map_row = map_sprite[row];
@@ -358,26 +374,12 @@ function draw_pixel(color: number, x: number, y: number) {
   g_pixels[y * g_width + x] = PALETTE[color];
 }
 
-function draw_rect(x: number, y: number, w: number, h: number, color: number) {
-  if (color <= TRANSPARENT || color >= PALETTE.length) return;
-  x = Math.floor(x);
-  y = Math.floor(y);
-
-  if (x < 0 || x >= g_width || y < 0 || y >= g_height) return;
-  for (let py = y; py < y + h; py++) {
-    for (let px = x; px < x + w; px++) {
-      g_pixels[py * g_width + px] = PALETTE[color];
-    }
-  }
-}
-
 export const PC_Canvas = Object.freeze({
   clear(color: number) {
     g_pixels.fill(PALETTE[color]);
   },
   draw_pixel,
   draw_sprite,
-  draw_rect,
 });
 
 // ##############################################

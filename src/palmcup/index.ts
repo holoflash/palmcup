@@ -32,7 +32,7 @@ type PCEntity = {
   id: number;
   pos: PCVec2;
   dir?: PCVec2;
-  size: PCVec2;
+  size: { h: number; w: number };
   draw: () => void;
   move: (dt: number, dx?: number, dy?: number) => void;
 };
@@ -44,7 +44,7 @@ type PCVec2 = { x: number; y: number };
 
 type PCWorldConfig = {
   tile_size: number;
-  tile_set: string[];
+  tile_set: { tiles: string[]; collidable_tiles: Set<number> };
   map_template: string;
 };
 
@@ -52,6 +52,8 @@ type PCWorld = {
   tile_size: number;
   width: number;
   height: number;
+  is_colliding: (position: PCVec2, size: { h: number; w: number }) => boolean;
+  coords_to_grid: (position: PCVec2) => { row: number; col: number };
   grid_to_coords: (cell_row: number, cell_col: number) => PCVec2;
   draw: () => void;
 };
@@ -218,7 +220,7 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
   const pixels = template_to_sprite(template);
   const width = Math.max(...pixels.map((row) => row.length));
   const height = pixels.length;
-  const sprite_dimensions = { x: width, y: height };
+  const sprite_dimensions = { w: width, h: height };
 
   return {
     id,
@@ -242,8 +244,8 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
       this.dir = { x: dx, y: dy };
 
       if (kinetic.wallbound) {
-        const maxX = Math.max(0, g_width - this.size.x);
-        const maxY = Math.max(0, g_height - this.size.y);
+        const maxX = Math.max(0, g_width - this.size.w);
+        const maxY = Math.max(0, g_height - this.size.h);
         pos.x = Math.max(0, Math.min(maxX, pos.x));
         pos.y = Math.max(0, Math.min(maxY, pos.y));
       }
@@ -257,9 +259,10 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
 function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCWorld {
   if (g_world) throw new Error("PCWorld has already been initialized");
   const map_sprite = template_to_sprite(map_template);
-  const tiles = tile_set.map(template_to_sprite);
+  const tiles = tile_set.tiles.map(template_to_sprite);
   const width = Math.max(0, ...map_sprite.map((row) => row.length)) * tile_size;
   const height = map_sprite.length * tile_size;
+
   g_width = width;
   g_height = height;
 
@@ -279,6 +282,33 @@ function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCW
     },
     grid_to_coords(cell_row, cell_col) {
       return { x: cell_col * tile_size, y: cell_row * tile_size };
+    },
+    coords_to_grid(position) {
+      return {
+        row: Math.floor(position.y / tile_size),
+        col: Math.floor(position.x / tile_size),
+      };
+    },
+    // TODO: once collision boxes are in place, use that instead of size
+    is_colliding(position, size) {
+      const min_col = Math.floor(position.x / tile_size);
+      const max_col = Math.floor((position.x + Math.max(0, size.w - 0.1)) / tile_size);
+      const min_row = Math.floor(position.y / tile_size);
+      const max_row = Math.floor((position.y + Math.max(0, size.h - 0.1)) / tile_size);
+
+      for (let row = min_row; row <= max_row; row++) {
+        const map_row = map_sprite[row];
+        if (!map_row) continue;
+
+        for (let col = min_col; col <= max_col; col++) {
+          const tile = map_row[col];
+          if (tile !== undefined && tile_set.collidable_tiles.has(tile)) {
+            return true;
+          }
+        }
+      }
+
+      return false;
     },
   };
 

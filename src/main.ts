@@ -4,7 +4,7 @@
 // **********************************************************
 
 import { PC_Init, PC_Canvas, PC_Entity } from "./palmcup";
-import { PC_SoundBank, PC_Note } from "./palmcup/audio";
+import { PC_SoundBank } from "./palmcup/audio";
 import { key_held, key_pressed } from "./palmcup/input";
 
 // User defined game art and entity/map config:
@@ -105,42 +105,35 @@ const player = PC_Entity({
 });
 
 const sounds = await PC_SoundBank({
-  tick: {
-    wave: "sawtooth",
-    length: 1.0,
-    gain: 0.05,
-    attack: 0.0,
-    decay: 0.1,
-    notes: [
-      PC_Note(60, 0.0, 0.1),
-      PC_Note(74, 0.1, 0.2),
-      PC_Note(76, 0.2, 0.3),
-      PC_Note(79, 0.3, 0.4),
-      PC_Note(80, 0.4, 0.5),
-      PC_Note(82, 0.5, 1.0, 60),
+  hello: [
+    "sawtooth",
+    1.0,
+    0.05,
+    0.0,
+    0.1,
+    [
+      [60, 0.0, 0.1],
+      [74, 0.1, 0.2],
+      [76, 0.2, 0.3],
+      [79, 0.3, 0.4],
+      [80, 0.4, 0.5],
+      [82, 0.5, 1.0, 60],
     ],
-  },
+  ],
 
-  walk: {
-    wave: [0, 1, 2, 3, 4],
-    length: 0.01,
-    gain: 0.02,
-    attack: 0.0,
-    decay: 0.01,
-    notes: [PC_Note(60, 0.0, 0.01, 100)],
-  },
+  alarm: ["sawtooth", 0.1, 0.02, 0.0, 0.0, [[55, 0.0, 0.1]]],
 });
 
 PC_Init((create_world, create_camera) => {
   const world = create_world({
     tile_size: 8,
-    tile_set: myTileset,
+    tile_set: { tiles: myTileset, collidable_tiles: new Set([1, 2]) },
     map_template: mapTemplate,
   });
 
   const camera = create_camera({
-    sw: 200,
-    sh: 150,
+    sw: 240,
+    sh: 200,
     sx: player.pos.x,
     sy: player.pos.y,
   });
@@ -158,26 +151,30 @@ PC_Init((create_world, create_camera) => {
       if (key_held("down")) dy += 1;
 
       if (key_pressed("space")) {
-        sounds.play("tick");
+        sounds.play("hello");
       }
-      if (key_pressed("up") || key_pressed("down") || key_pressed("left") || key_pressed("right")) {
-        sounds.play("walk");
-      }
+
       if (dx !== 0 || dy !== 0) {
         player.move(dt, dx, dy);
       }
       time += dt;
+
       camera.follow(player);
+
+      if (world.is_colliding(player.pos, player.size)) {
+        sounds.play("alarm");
+      }
     },
 
     draw: () => {
       PC_Canvas.clear(0);
       world.draw();
       const s = Math.sin(time * 2) * 6;
+      player.draw();
+
       for (let i = 0; i < 16; i++) {
         PC_Canvas.draw_rect((80 - i / 2) | 0, (100 + s * i) | 0, 16 + i, 16 + i, i);
       }
-      player.draw();
     },
   };
 });

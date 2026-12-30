@@ -3,7 +3,7 @@
 // ** Stuff like this can later live in an examples folder **
 // **********************************************************
 
-import { PC_Init, PC_Canvas, PC_Entity, PC_TileMap, PC_Camera } from "./palmcup";
+import { PC_Init, PC_Canvas, PC_Entity } from "./palmcup";
 import { PC_SoundBank, PC_Note } from "./palmcup/audio";
 import { key_held, key_pressed } from "./palmcup/input";
 
@@ -27,8 +27,6 @@ const playerSprite = `
 .....00000000000000...
 `;
 
-// TODO make an extension that colors the numbers by the palette
-// TODO: add a way to fill with solid color instead of tile
 const mapTemplate = `
 0000000000000000000000000000000000000000000000000000000
 0000011101110100010001011010101110000000000000000000000
@@ -97,15 +95,9 @@ const myTileset = [
   `,
 ];
 
-const map = PC_TileMap({
-  tile_size: 8,
-  tile_set: myTileset,
-  map_template: mapTemplate,
-});
-
 const player = PC_Entity({
   template: playerSprite,
-  spawn_point: map.grid_coords(22, 2),
+  spawn_point: { x: 8, y: 176 },
   kinetic: {
     speed: 400,
     wallbound: true,
@@ -139,45 +131,53 @@ const sounds = await PC_SoundBank({
   },
 });
 
-// hmmmmm....
-const camera = PC_Camera({
-  sw: 250,
-  sh: 160,
-});
+PC_Init((create_world, create_camera) => {
+  const world = create_world({
+    tile_size: 8,
+    tile_set: myTileset,
+    map_template: mapTemplate,
+  });
 
-let time = 0;
+  const camera = create_camera({
+    sw: 200,
+    sh: 150,
+    sx: player.pos.x,
+    sy: player.pos.y,
+  });
 
-PC_Init({
-  camera, // ....mmmmmmmm
-  update: (dt: number) => {
-    camera.follow(player); // this is nice though!
-    let dx = 0;
-    let dy = 0;
+  let time = 0;
 
-    if (key_held("right")) dx += 1;
-    if (key_held("left")) dx -= 1;
-    if (key_held("up")) dy -= 1;
-    if (key_held("down")) dy += 1;
+  return {
+    update: (dt: number) => {
+      let dx = 0;
+      let dy = 0;
 
-    if (key_pressed("space")) {
-      sounds.play("tick");
-    }
-    if (key_pressed("up") || key_pressed("down") || key_pressed("left") || key_pressed("right")) {
-      sounds.play("walk");
-    }
-    if (dx !== 0 || dy !== 0) {
-      player.move(dt, dx, dy);
-    }
-    time += dt;
-  },
+      if (key_held("right")) dx += 1;
+      if (key_held("left")) dx -= 1;
+      if (key_held("up")) dy -= 1;
+      if (key_held("down")) dy += 1;
 
-  draw: () => {
-    PC_Canvas.clear(0);
-    map.draw();
-    const s = Math.sin(time * 2) * 6;
-    for (let i = 0; i < 16; i++) {
-      PC_Canvas.draw_rect((80 - i / 2) | 0, (100 + s * i) | 0, 16 + i, 16 + i, i);
-    }
-    player.draw();
-  },
+      if (key_pressed("space")) {
+        sounds.play("tick");
+      }
+      if (key_pressed("up") || key_pressed("down") || key_pressed("left") || key_pressed("right")) {
+        sounds.play("walk");
+      }
+      if (dx !== 0 || dy !== 0) {
+        player.move(dt, dx, dy);
+      }
+      time += dt;
+      camera.follow(player);
+    },
+
+    draw: () => {
+      PC_Canvas.clear(0);
+      world.draw();
+      const s = Math.sin(time * 2) * 6;
+      for (let i = 0; i < 16; i++) {
+        PC_Canvas.draw_rect((80 - i / 2) | 0, (100 + s * i) | 0, 16 + i, 16 + i, i);
+      }
+      player.draw();
+    },
+  };
 });

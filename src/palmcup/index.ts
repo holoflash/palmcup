@@ -3,19 +3,21 @@ import { attach_listeners, step_input } from "./input";
 // ##############################################
 // TYPES
 // ##############################################
-export type PCCamera = {
+type PCCameraConfig = {
   sw: number;
   sh: number;
   sx: number;
   sy: number;
+};
+
+type PCCamera = PCCameraConfig & {
   follow: (target: PCEntity) => void;
 };
 
-type PCEngineConfig = {
-  update: (dt: number) => void;
-  draw: () => void;
-  camera?: PCCamera;
-};
+type PCEngineSetup = (
+  tilemap: (world_config: PCWorldConfig) => PCWorld,
+  camera: (camera_config: PCCameraConfig) => PCCamera,
+) => { update: (dt: number) => void; draw: () => void };
 
 type PCSpriteConfig = {
   template: string;
@@ -48,7 +50,9 @@ type PCWorldConfig = {
 
 type PCWorld = {
   tile_size: number;
-  grid_coords: (cell_row: number, cell_col: number) => PCVec2;
+  width: number;
+  height: number;
+  grid_to_coords: (cell_row: number, cell_col: number) => PCVec2;
   draw: () => void;
 };
 
@@ -65,14 +69,15 @@ let g_draw: () => void;
 let g_last_time: number;
 let g_elapsed_time = 0;
 let g_entity_id = 0;
-let g_camera: PCCamera | undefined; // These two should probably live together
+let g_camera: PCCamera | null = null;
 let g_viewport: ImageData | null = null;
+let g_world: PCWorld | null = null;
+let g_width = 320;
+let g_height = 240;
 
 // ##############################################
 // CONSTANTS
 // ##############################################
-const WIDTH = 400; // TODO: these should not be consts but determined from user's tilemap!
-const HEIGHT = 240;
 const STEP = 1 / 60;
 const MAX_DT = 0.1;
 
@@ -118,27 +123,64 @@ function crop_to_viewport({ sw, sh, sx, sy }: PCCamera) {
   }
 }
 
-export function PC_Camera(config: { sw: number; sh: number; sx?: number; sy?: number }): PCCamera {
+function create_camera({ sw, sh, sx, sy }: PCCameraConfig): PCCamera {
+  if (g_camera) throw new Error("PCCamera has already been initialized");
   const camera: PCCamera = {
-    sw: config.sw,
-    sh: config.sh,
-    sx: config.sx ?? 0,
-    sy: config.sy ?? 0,
+    sw,
+    sh,
+    sx,
+    sy,
     follow(entity) {
       const { x, y } = entity.pos;
-      camera.sx = x - camera.sw / 2;
-      camera.sy = y - camera.sh / 2;
+      const max_x = Math.max(0, g_width - camera.sw);
+      const max_y = Math.max(0, g_height - camera.sh);
+      camera.sx = Math.max(0, Math.min(max_x, x - camera.sw / 2));
+      camera.sy = Math.max(0, Math.min(max_y, y - camera.sh / 2));
     },
   };
+  g_camera = camera;
   return camera;
 }
 
 // ##############################################
 // ENGINE
 // ##############################################
+export function PC_Init(setup: PCEngineSetup) {
+  if (g_initialized) throw new Error("Palmcup has already been initialized");
+  g_initialized = true;
+
+  const { update, draw } = setup(create_world, create_camera);
+
+  g_canvas = document.createElement("canvas");
+  const ctx = g_canvas.getContext("2d");
+  if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
+  g_ctx = ctx;
+
+  g_canvas.width = g_camera ? g_camera.sw : g_width;
+  g_canvas.height = g_camera ? g_camera.sh : g_height;
+  g_canvas.style.imageRendering = "pixelated";
+
+  g_image = g_ctx.createImageData(g_width, g_height);
+  g_pixels = new Uint32Array(g_image.data.buffer);
+  if (g_camera) {
+    g_viewport = g_ctx.createImageData(g_camera.sw, g_camera.sh);
+  }
+
+  g_update = update;
+  g_draw = draw;
+
+  window.addEventListener("resize", canvas_resize);
+  attach_listeners();
+  document.body.append(g_canvas);
+  canvas_resize();
+
+  g_last_time = performance.now();
+  requestAnimationFrame(render);
+}
+
 function canvas_resize() {
-  const w = g_camera ? g_camera.sw : WIDTH;
-  const h = g_camera ? g_camera.sh : HEIGHT;
+  const w = g_camera ? g_camera.sw : g_width;
+  const h = g_camera ? g_camera.sh : g_height;
   const scale = Math.min(window.innerWidth / w, window.innerHeight / h);
   g_canvas.style.width = `${w * scale}px`;
   g_canvas.style.height = `${h * scale}px`;
@@ -162,38 +204,6 @@ function render(now: number) {
   } else {
     g_ctx.putImageData(g_image, 0, 0);
   }
-  requestAnimationFrame(render);
-}
-
-export function PC_Init({ update, draw, camera }: PCEngineConfig) {
-  if (g_initialized) throw new Error("Palmcup has already been initialized");
-  g_initialized = true;
-
-  g_camera = camera;
-  g_canvas = document.createElement("canvas");
-  const ctx = g_canvas.getContext("2d");
-  if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
-  g_ctx = ctx;
-
-  g_canvas.width = g_camera ? g_camera.sw : WIDTH; // I wanna let user set these
-  g_canvas.height = g_camera ? g_camera.sh : HEIGHT; // if tilemap provided - use those dimensions instead!
-  g_canvas.style.imageRendering = "pixelated";
-
-  g_image = g_ctx.createImageData(WIDTH, HEIGHT);
-  g_pixels = new Uint32Array(g_image.data.buffer);
-  if (g_camera) {
-    g_viewport = g_ctx.createImageData(g_camera.sw, g_camera.sh);
-  }
-
-  g_update = update;
-  g_draw = draw;
-
-  window.addEventListener("resize", canvas_resize);
-  attach_listeners();
-  document.body.append(g_canvas);
-  canvas_resize();
-
-  g_last_time = performance.now();
   requestAnimationFrame(render);
 }
 
@@ -232,8 +242,8 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
       this.dir = { x: dx, y: dy };
 
       if (kinetic.wallbound) {
-        const maxX = Math.max(0, WIDTH - this.size.x);
-        const maxY = Math.max(0, HEIGHT - this.size.y);
+        const maxX = Math.max(0, g_width - this.size.x);
+        const maxY = Math.max(0, g_height - this.size.y);
         pos.x = Math.max(0, Math.min(maxX, pos.x));
         pos.y = Math.max(0, Math.min(maxY, pos.y));
       }
@@ -242,15 +252,21 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
 }
 
 // ##############################################
-// TILEMAP
+// WORLD
 // ##############################################
-export function PC_TileMap(config: PCWorldConfig): PCWorld {
-  const { map_template, tile_set, tile_size } = config;
+function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCWorld {
+  if (g_world) throw new Error("PCWorld has already been initialized");
   const map_sprite = template_to_sprite(map_template);
   const tiles = tile_set.map(template_to_sprite);
+  const width = Math.max(0, ...map_sprite.map((row) => row.length)) * tile_size;
+  const height = map_sprite.length * tile_size;
+  g_width = width;
+  g_height = height;
 
-  return {
+  const world: PCWorld = {
     tile_size,
+    width,
+    height,
     draw() {
       map_sprite.forEach((row, y) => {
         row.forEach((tile, x) => {
@@ -261,10 +277,13 @@ export function PC_TileMap(config: PCWorldConfig): PCWorld {
         });
       });
     },
-    grid_coords(cell_row, cell_col) {
+    grid_to_coords(cell_row, cell_col) {
       return { x: cell_col * tile_size, y: cell_row * tile_size };
     },
   };
+
+  g_world = world;
+  return world;
 }
 
 // ##############################################
@@ -293,7 +312,7 @@ export function template_to_sprite(template: PCSpriteTemplate): PCSprite {
 // should be stuffed in a one dimensional typed array and the use of draw_pixel reconsidered
 function draw_sprite(sprite: PCSprite, x: number, y: number) {
   for (let row = 0; row < sprite.length; row++) {
-    if (y + row < 0 || y + row >= HEIGHT) continue;
+    if (y + row < 0 || y + row >= g_height) continue;
     for (let col = 0; col < sprite[row].length; col++) {
       draw_pixel(sprite[row][col], x + col, y + row);
     }
@@ -305,8 +324,8 @@ function draw_pixel(color: number, x: number, y: number) {
   x = Math.floor(x);
   y = Math.floor(y);
 
-  if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
-  g_pixels[y * WIDTH + x] = PALETTE[color];
+  if (x < 0 || x >= g_width || y < 0 || y >= g_height) return;
+  g_pixels[y * g_width + x] = PALETTE[color];
 }
 
 function draw_rect(x: number, y: number, w: number, h: number, color: number) {
@@ -314,10 +333,10 @@ function draw_rect(x: number, y: number, w: number, h: number, color: number) {
   x = Math.floor(x);
   y = Math.floor(y);
 
-  if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
+  if (x < 0 || x >= g_width || y < 0 || y >= g_height) return;
   for (let py = y; py < y + h; py++) {
     for (let px = x; px < x + w; px++) {
-      g_pixels[py * WIDTH + px] = PALETTE[color];
+      g_pixels[py * g_width + px] = PALETTE[color];
     }
   }
 }
@@ -329,9 +348,6 @@ export const PC_Canvas = Object.freeze({
   draw_pixel,
   draw_sprite,
   draw_rect,
-  HEIGHT,
-  WIDTH,
-  PALETTE,
 });
 
 // ##############################################

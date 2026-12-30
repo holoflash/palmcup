@@ -26,7 +26,6 @@ What if user declares which indices in the tilemap are collidable:
 ---
 
 ### Ideas/TODOs
-- *TODO*: Move entity and tilemap inits into PC_Init
 - *TODO*: Decide how to handle animated sprites
 - Pixel editor/Sprite editor/Map editor
 - Sound editor

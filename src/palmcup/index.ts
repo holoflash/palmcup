@@ -1,12 +1,20 @@
-// ##############################################
-// TYPES
-
 import { attach_listeners, step_input } from "./input";
 
 // ##############################################
+// TYPES
+// ##############################################
+export type PCCamera = {
+  sw: number;
+  sh: number;
+  sx: number;
+  sy: number;
+  follow: (target: PCEntity) => void;
+};
+
 type PCEngineConfig = {
   update: (dt: number) => void;
   draw: () => void;
+  camera?: PCCamera;
 };
 
 type PCSpriteConfig = {
@@ -57,17 +65,19 @@ let g_draw: () => void;
 let g_last_time: number;
 let g_elapsed_time = 0;
 let g_entity_id = 0;
+let g_camera: PCCamera | undefined; // These two should probably live together
+let g_viewport: ImageData | null = null;
 
 // ##############################################
 // CONSTANTS
 // ##############################################
-const WIDTH = 320;
+const WIDTH = 400; // TODO: these should not be consts but determined from user's tilemap!
 const HEIGHT = 240;
 const STEP = 1 / 60;
 const MAX_DT = 0.1;
-// Placeholder palette:
-// https://lospec.com/palette-list/mia16
+
 const PALETTE = Uint32Array.from(
+  // Placeholder palette // https://lospec.com/palette-list/mia16
   [
     //TRANSPARENT -1
     "#0e0d0d", // 0
@@ -92,15 +102,46 @@ const PALETTE = Uint32Array.from(
 const TRANSPARENT = -1;
 
 // ##############################################
+// CAMERA
+// ##############################################
+function crop_to_viewport({ sw, sh, sx, sy }: PCCamera) {
+  const x = Math.max(0, Math.min(g_image.width - sw, Math.floor(sx)));
+  const y = Math.max(0, Math.min(g_image.height - sh, Math.floor(sy)));
+  if (!g_viewport || g_viewport.width !== sw || g_viewport.height !== sh) {
+    g_viewport = new ImageData(sw, sh);
+  }
+
+  const row = sw * 4;
+  for (let r = 0; r < sh; r++) {
+    const i = ((y + r) * g_image.width + x) * 4;
+    g_viewport.data.set(g_image.data.subarray(i, i + row), r * row);
+  }
+}
+
+export function PC_Camera(config: { sw: number; sh: number; sx?: number; sy?: number }): PCCamera {
+  const camera: PCCamera = {
+    sw: config.sw,
+    sh: config.sh,
+    sx: config.sx ?? 0,
+    sy: config.sy ?? 0,
+    follow(entity) {
+      const { x, y } = entity.pos;
+      camera.sx = x - camera.sw / 2;
+      camera.sy = y - camera.sh / 2;
+    },
+  };
+  return camera;
+}
+
+// ##############################################
 // ENGINE
 // ##############################################
 function canvas_resize() {
-  const scale = Math.max(
-    1,
-    Math.floor(Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT)),
-  );
-  g_canvas.style.width = `${WIDTH * scale}px`;
-  g_canvas.style.height = `${HEIGHT * scale}px`;
+  const w = g_camera ? g_camera.sw : WIDTH;
+  const h = g_camera ? g_camera.sh : HEIGHT;
+  const scale = Math.min(window.innerWidth / w, window.innerHeight / h);
+  g_canvas.style.width = `${w * scale}px`;
+  g_canvas.style.height = `${h * scale}px`;
 }
 
 function render(now: number) {
@@ -115,29 +156,40 @@ function render(now: number) {
   }
 
   g_draw();
-  g_ctx.putImageData(g_image, 0, 0);
+  if (g_camera && g_viewport) {
+    crop_to_viewport(g_camera);
+    g_ctx.putImageData(g_viewport, 0, 0);
+  } else {
+    g_ctx.putImageData(g_image, 0, 0);
+  }
   requestAnimationFrame(render);
 }
 
-export function PC_Init({ update, draw }: PCEngineConfig) {
+export function PC_Init({ update, draw, camera }: PCEngineConfig) {
   if (g_initialized) throw new Error("Palmcup has already been initialized");
   g_initialized = true;
+
+  g_camera = camera;
   g_canvas = document.createElement("canvas");
   const ctx = g_canvas.getContext("2d");
   if (!ctx) throw new Error("Φ palmcup engine not initialized: No CTX Φ");
   g_ctx = ctx;
-  g_canvas.width = WIDTH;
-  g_canvas.height = HEIGHT;
+
+  g_canvas.width = g_camera ? g_camera.sw : WIDTH; // I wanna let user set these
+  g_canvas.height = g_camera ? g_camera.sh : HEIGHT; // if tilemap provided - use those dimensions instead!
   g_canvas.style.imageRendering = "pixelated";
+
   g_image = g_ctx.createImageData(WIDTH, HEIGHT);
   g_pixels = new Uint32Array(g_image.data.buffer);
+  if (g_camera) {
+    g_viewport = g_ctx.createImageData(g_camera.sw, g_camera.sh);
+  }
+
   g_update = update;
   g_draw = draw;
 
   window.addEventListener("resize", canvas_resize);
-
   attach_listeners();
-
   document.body.append(g_canvas);
   canvas_resize();
 
@@ -258,6 +310,11 @@ function draw_pixel(color: number, x: number, y: number) {
 }
 
 function draw_rect(x: number, y: number, w: number, h: number, color: number) {
+  if (color <= TRANSPARENT || color >= PALETTE.length) return;
+  x = Math.floor(x);
+  y = Math.floor(y);
+
+  if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
   for (let py = y; py < y + h; py++) {
     for (let px = x; px < x + w; px++) {
       g_pixels[py * WIDTH + px] = PALETTE[color];

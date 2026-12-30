@@ -25,7 +25,8 @@ What if user declares which indices in the tilemap are collidable:
 ---
 
 ### Ideas/TODOs
-- *TODO*: Separate camera from the world! (working with two resolutions)
+- *TODO*: Move entity and tilemap inits into PC_Init
+- *TODO*: Decide how to handle animated sprites
 - Pixel editor/Sprite editor/Map editor
 - Sound editor
 - A palmcup vscode extension that adds editors inline for working with the template strings^

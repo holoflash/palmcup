@@ -29,3 +29,17 @@ and only give them the update/draw loops, sprite/tile/map editing and audio.
   (or with files outlined below)
 - .pcsa (palmcup sprite asset), .pcaa (audio asset), .pcta (tilemap asset) file format to avoid messing with template strings!
 - *TODO*: consider how the engine should be distributed/used by the user. NPM package? A folder one adds to their project?
+
+
+A way to draw a sprite rotated!
+Calculations should also include the point to rotate around!
+```ts
+const COS_A = Math.cos(0.2);
+const SIN_A = Math.sin(0.2); 
+
+function draw_pixel(color: number, x: number, y: number) {
+  const rx = Math.round(x * COS_A - dy * SIN_A);
+  const ry = Math.round(y * SIN_A + dy * COS_A);
+  g_pixels[ry * g_width + rx] = PALETTE[color];
+}
+```

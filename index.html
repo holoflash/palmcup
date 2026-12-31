@@ -1,46 +1,96 @@
 <!doctype html>
+<html lang="en">
 
 <head>
   <title>palmcup</title>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <style>
-    html,
-    body {
-      height: 100%;
-      width: 100%;
-      overflow: hidden;
+    *,
+    *::before,
+    *::after {
       box-sizing: border-box;
-      font-size: 18px;
-      background-color: rgb(183, 183, 183);
-      font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
     }
 
-    section {
-      margin: 1rem;
-      width: fit-content;
-      display: grid;
+    body {
+      margin: 0;
+      padding: 10rem;
+      background-color: #b3abab;
+      color: #1a1a1a;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
     }
 
-    a {
-      font-size: 1rem;
+    main {
+      max-width: 24rem;
+      min-width: 18rem;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+
+      img {
+        width: 64px;
+        height: 64px;
+        image-rendering: pixelated;
+      }
+
+      h1 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin: 0;
+        letter-spacing: -0.01em;
+      }
+    }
+
+    .examples {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      border-top: 1px solid #ffffff;
+
+      li {
+        border-bottom: 1px solid #ffffff;
+      }
+
+      a {
+        display: flex;
+        padding: 1rem 0;
+        color: rgb(0, 0, 0);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+        color: rgb(255, 204, 0);
+      }
     }
   </style>
 </head>
 
 <body>
-  <h1>palmcup game engine</h1>
-  <section>
-    <h2>examples</h2>
-    <ul>
+  <main>
+    <header>
+      <img src="/favicon.png" alt="palmcup icon" />
+      <h1>palmcup - examples</h1>
+    </header>
+    <ul class="examples">
       <li>
-        <a class="link" target="_blank" href="/examples/platformer/">platformer</a>
+        <a target="_blank" href="/examples/platformer/">platformer</a>
       </li>
       <li>
-        <a class="link" target="_blank" href="/examples/tanks/">tanks</a>
+        <a target="_blank" href="/examples/tanks/">tanks</a>
       </li>
     </ul>
-  </section>
+  </main>
 </body>
 
 </html>

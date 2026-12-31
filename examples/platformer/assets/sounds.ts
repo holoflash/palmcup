@@ -1,4 +1,4 @@
-import type { PCSoundModule } from "../../palmcup/audio";
+import type { PCSoundModule } from "../../../palmcup/audio";
 
 export const hello: PCSoundModule = [
   "sawtooth",

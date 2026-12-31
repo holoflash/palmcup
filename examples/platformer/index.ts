@@ -1,12 +1,8 @@
 import { PC_Entity, PC_Init, PC_Canvas } from "../../palmcup/engine";
 import { PC_SoundBank } from "../../palmcup/audio";
 import { key_pressed, key_held } from "../../palmcup/input";
-import { platformer_map, platformer_player_sprite, platformer_tileset } from "../assets/sprites";
-import { alarm, hello } from "../assets/sounds";
-
-// *****************************
-// BASIC PLATFORMER GAME EXAMPLE
-// *****************************
+import { hello, alarm } from "./assets/sounds";
+import { platformer_player_sprite, platformer_map, platformer_tileset } from "./assets/sprites";
 
 const sounds = await PC_SoundBank({ hello, alarm });
 

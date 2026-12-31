@@ -8,6 +8,7 @@ export default defineConfig({
       input: {
         main: "index.html",
         examples: "examples/platformer/index.html",
+        tanks: "examples/tanks/index.html",
       },
     },
   },

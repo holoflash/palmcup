@@ -1,14 +1,4 @@
-// **********************************************************
-// ** This file is for trying out the engine ****************
-// ** Stuff like this can later live in an examples folder **
-// **********************************************************
-
-import { PC_Init, PC_Canvas, PC_Entity } from "./palmcup";
-import { PC_SoundBank } from "./palmcup/audio";
-import { key_held, key_pressed } from "./palmcup/input";
-
-// User defined game art and entity/map config:
-const playerSprite = `
+export const platformer_player_sprite = `
 ....00000000....
 ...0999999990...
 ..088889988880..
@@ -27,7 +17,7 @@ const playerSprite = `
 .00000000000000.
 `;
 
-const mapTemplate = `
+export const platformer_map = `
 0000000000000000000000000000000000000000000000000000000
 0000011101110100010001011010101110000000000000000000000
 0000010101010100011011010010101020000000000000000000000
@@ -62,7 +52,7 @@ const mapTemplate = `
 1111111111111111111111111111111111111111111111111111111
 `;
 
-const myTileset = [
+export const platformer_tileset = [
   `
   DDDDDDDD 
   DDDDDDDD  
@@ -94,75 +84,3 @@ const myTileset = [
   00000000
   `,
 ];
-
-const player = PC_Entity({
-  template: playerSprite,
-  spawn_point: { x: 8, y: 176 },
-  kinetic: {
-    speed: 400,
-    solid: true,
-  },
-});
-
-const sounds = await PC_SoundBank({
-  hello: [
-    "sawtooth",
-    1.0,
-    0.05,
-    0.0,
-    0.1,
-    [
-      [60, 0.0, 0.1],
-      [74, 0.1, 0.2],
-      [76, 0.2, 0.3],
-      [79, 0.3, 0.4],
-      [80, 0.4, 0.5],
-      [82, 0.5, 1.0, 60],
-    ],
-  ],
-
-  alarm: ["sawtooth", 0.1, 0.02, 0.0, 0.0, [[55, 0.0, 0.1]]],
-});
-
-PC_Init((create_world, create_camera) => {
-  const world = create_world({
-    tile_size: 8,
-    tile_set: { tiles: myTileset, collidable_tiles: new Set([1, 2]) },
-    map_template: mapTemplate,
-  });
-
-  const camera = create_camera({
-    sw: 240,
-    sh: 200,
-    sx: player.pos.x,
-    sy: player.pos.y,
-  });
-
-  return {
-    update: (dt: number) => {
-      if (key_pressed("space")) {
-        sounds.play("hello");
-      }
-
-      let dx = 0;
-      let dy = 0;
-
-      if (key_held("right")) dx += 1;
-      if (key_held("left")) dx -= 1;
-      if (key_held("up")) dy -= 1;
-      if (key_held("down")) dy += 1;
-
-      if (dx !== 0 || dy !== 0) {
-        player.move(dt, dx, dy, world);
-      }
-
-      camera.follow(player);
-    },
-
-    draw: () => {
-      PC_Canvas.clear(0);
-      world.draw();
-      player.draw();
-    },
-  };
-});

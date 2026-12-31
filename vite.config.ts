@@ -4,9 +4,15 @@ export default defineConfig({
   build: {
     target: "esnext",
     modulePreload: { polyfill: false },
+    rolldownOptions: {
+      input: {
+        main: "index.html",
+        examples: "examples/platformer/index.html",
+      },
+    },
   },
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["palmcup/**/*.test.ts"],
   },
   staged: {
     "*": "vp check --fix",

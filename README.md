@@ -5,21 +5,19 @@
 
 ---
 
-An attempt to write an opinionated and restrictive JavaScript game engine.
+An attempt to write an opinionated and restrictive JavaScript 2D game engine.
 Intentionally limited and basic - to aid creativity by constraints.
 
 At the very least - an abstraction layer over the typical things I always end up rewriting when spinning up a new Canvas 2D project.
 
 ## How to use
 
-There's no npm package for palmcup yet. To play around with it, copy over the `src/palmcup/` folder into your project and paste example code in `src/main.ts` into your program's entry point. 
-I'll write a proper how-to and tutorial once I've settled on some decisions.
+To play around with **palmcup** at this stage - copy over what you need from the `/palmcup` directory into your project. Take a look at `/examples` to see it in action and get a feel for what I'm going for.
 
 ### what's with the name palmcup?
 
 Inspired by [Diogenes](https://en.wikipedia.org/wiki/Diogenes) casting away his bowl after realizing that he can use his hands to hold and drink water. Used here as a symbol of minimalism and strict elimination of anything excess.
 >_...why even use your hands? Just use your mouth directly!_
-
 
 ## Naming conventions
 

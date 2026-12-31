@@ -44,8 +44,9 @@ type PCVec2 = { x: number; y: number };
 
 type PCWorldConfig = {
   tile_size: number;
-  tile_set: { tiles: string[]; collidable_tiles: Set<number> };
   map_template: string;
+  tiles: string[];
+  collidable_tiles?: Set<number>;
 };
 
 type PCWorld = {
@@ -271,10 +272,15 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
 // ##############################################
 // WORLD
 // ##############################################
-function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCWorld {
+function create_world({
+  map_template,
+  tiles,
+  tile_size,
+  collidable_tiles,
+}: PCWorldConfig): PCWorld {
   if (g_world) throw new Error("PCWorld has already been initialized");
   const map_sprite = template_to_sprite(map_template);
-  const tiles = tile_set.tiles.map(template_to_sprite);
+  const tile_sprites = tiles.map(template_to_sprite);
   const width = Math.max(0, ...map_sprite.map((row) => row.length)) * tile_size;
   const height = map_sprite.length * tile_size;
 
@@ -288,7 +294,7 @@ function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCW
     draw() {
       map_sprite.forEach((row, y) => {
         row.forEach((tile, x) => {
-          const sprite = tiles[tile];
+          const sprite = tile_sprites[tile];
           if (sprite) {
             draw_sprite(sprite, x * tile_size, y * tile_size);
           }
@@ -307,6 +313,7 @@ function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCW
     },
     // TODO: once collision boxes are in place, use that instead of size
     is_colliding(position, size) {
+      if (!collidable_tiles) return false;
       const min_col = Math.floor(position.x / tile_size);
       const max_col = Math.floor((position.x + Math.max(0, size.w - 0.00001)) / tile_size);
       const min_row = Math.floor(position.y / tile_size);
@@ -317,8 +324,7 @@ function create_world({ map_template, tile_set, tile_size }: PCWorldConfig): PCW
         if (!map_row) continue;
 
         for (let col = min_col; col <= max_col; col++) {
-          const tile = map_row[col];
-          if (tile !== undefined && tile_set.collidable_tiles.has(tile)) {
+          if (collidable_tiles.has(map_row[col])) {
             return true;
           }
         }

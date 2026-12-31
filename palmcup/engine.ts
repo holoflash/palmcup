@@ -29,12 +29,13 @@ type PCSpriteConfig = {
   kinetic?: PCKinetic;
 };
 
-type PCKinetic = { world_bound?: boolean };
+type PCKinetic = { world_bound?: boolean; rotate_to_movement?: boolean };
 
 type PCEntity = {
   readonly id: number;
   readonly pos: PCVec2;
   readonly size: Readonly<{ w: number; h: number }>;
+  rotation: number;
   draw: () => void;
 };
 
@@ -235,15 +236,23 @@ export function PC_Entity({ template, spawn_point, kinetic }: PCSpriteConfig): P
     id: g_entity_id++,
     pos,
     size,
+    rotation: 0,
     draw() {
-      draw_sprite(pixels, pos.x, pos.y);
+      const rotate =
+        entity.rotation !== 0
+          ? { theta: entity.rotation, center: { x: size.w / 2, y: size.h / 2 } }
+          : undefined;
+      draw_sprite(pixels, pos.x, pos.y, rotate);
     },
   };
 
   return kinetic ? attach_kinetics(entity, kinetic) : entity;
 }
 
-function attach_kinetics(entity: PCEntity, { world_bound = true }: PCKinetic): PCKineticEntity {
+function attach_kinetics(
+  entity: PCEntity,
+  { world_bound = true, rotate_to_movement = false }: PCKinetic,
+): PCKineticEntity {
   const { pos, size } = entity;
   const velocity: PCVec2 = { x: 0, y: 0 };
   const pending: PCVec2 = { x: 0, y: 0 };
@@ -294,6 +303,9 @@ function attach_kinetics(entity: PCEntity, { world_bound = true }: PCKinetic): P
       },
     },
     move(dt) {
+      if ((rotate_to_movement && velocity.x !== 0) || velocity.y !== 0) {
+        entity.rotation = Math.atan2(velocity.y, velocity.x) + Math.PI / 2;
+      }
       const steps = Math.ceil(Math.max(Math.abs(velocity.x), Math.abs(velocity.y)) * dt);
 
       for (let i = 0; i < steps; i++) {
@@ -397,11 +409,38 @@ export function template_to_sprite(template: PCSpriteTemplate): PCSprite {
 // TODO: needs a scale variable!
 // TODO: there's no reason for the sprite to be a two dimensional array at this point
 // should be stuffed in a one dimensional typed array and the use of draw_pixel reconsidered
-function draw_sprite(sprite: PCSprite, x: number, y: number) {
+function draw_sprite(
+  sprite: PCSprite,
+  x: number,
+  y: number,
+  rotate?: { theta: number; center: PCVec2 },
+) {
+  if (!rotate) {
+    for (let row = 0; row < sprite.length; row++) {
+      const py = y + row;
+      if (py < 0 || py >= g_height) continue;
+      for (let col = 0; col < sprite[row].length; col++) {
+        draw_pixel(sprite[row][col], x + col, py);
+      }
+    }
+    return;
+  }
+
+  // TODO: Refactor and pull out calculations elsewhere
+  const COS_A = Math.cos(rotate.theta);
+  const SIN_A = Math.sin(rotate.theta);
+  const CX = x + rotate.center.x;
+  const CY = y + rotate.center.y;
+
   for (let row = 0; row < sprite.length; row++) {
     if (y + row < 0 || y + row >= g_height) continue;
     for (let col = 0; col < sprite[row].length; col++) {
-      draw_pixel(sprite[row][col], x + col, y + row);
+      const dx = x + col - CX;
+      const dy = y + row - CY;
+      const rx = Math.round(CX + dx * COS_A - dy * SIN_A);
+      const ry = Math.round(CY + dx * SIN_A + dy * COS_A);
+
+      draw_pixel(sprite[row][col], rx, ry);
     }
   }
 }

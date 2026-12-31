@@ -22,7 +22,7 @@ const playerTank = `
 const player = PC_Entity({
   template: playerTank,
   spawn_point: { x: 100, y: 100 },
-  kinetic: { world_bound: true },
+  kinetic: { world_bound: true, rotate_to_movement: true },
 });
 
 // TODO: looping sound sshould be possible to toggle on/off

@@ -12,24 +12,25 @@ const sounds = await PC_SoundBank({ hello, alarm });
 
 const player = PC_Entity({
   template: platformer_player_sprite,
-  spawn_point: { x: 8, y: 176 },
-  kinetic: {
-    speed: 400,
-    solid: true,
-  },
+  spawn_point: { x: 15, y: 176 },
+  kinetic: { world_bound: true },
 });
+
+const PLAYER_SPEED = 250;
+const PLAYER_JUMP_POWER = 400;
+const WORLD_GRAVITY = 900;
 
 PC_Init((create_world, create_camera) => {
   const world = create_world({
     tile_size: 8,
     map_template: platformer_map,
     tiles: platformer_tileset,
-    // collidable_tiles: new Set([1, 2]),
+    collidable_tiles: new Set([1, 2]),
   });
 
   const camera = create_camera({
-    sw: 240,
-    sh: 200,
+    sw: 260,
+    sh: 220,
     sx: player.pos.x,
     sy: player.pos.y,
   });
@@ -38,25 +39,18 @@ PC_Init((create_world, create_camera) => {
 
   return {
     update: (dt: number) => {
-      if (key_pressed("space")) {
-        // JUMP!
-      }
+      player.velocity.x = 0;
+      const grounded = player.touching.down;
 
-      let dx = 0;
-      let dy = 0;
+      if (key_held("left")) player.velocity.x -= grounded ? PLAYER_SPEED : PLAYER_SPEED * 0.5;
+      if (key_held("right")) player.velocity.x += grounded ? PLAYER_SPEED : PLAYER_SPEED * 0.5;
+      if (key_pressed("space") && grounded) player.velocity.y = -PLAYER_JUMP_POWER;
 
-      if (key_held("right")) dx += 1;
-      if (key_held("left")) dx -= 1;
-      if (key_held("up")) dy -= 1;
-      if (key_held("down")) dy += 1;
+      player.velocity.y += WORLD_GRAVITY * dt;
 
-      if (dx !== 0 || dy !== 0) {
-        player.move(dt, dx, dy, world);
-      }
-
-      camera.follow(player);
+      player.move(dt);
+      camera.follow(player, { x: 0, y: -72 });
     },
-
     draw: () => {
       PC_Canvas.clear(0);
       world.draw();

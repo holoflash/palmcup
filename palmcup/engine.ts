@@ -10,8 +10,12 @@ type PCCameraConfig = {
   sy: number;
 };
 
-type PCCamera = PCCameraConfig & {
-  follow: (target: PCEntity) => void;
+type PCCamera = {
+  readonly sw: number;
+  readonly sh: number;
+  sx: number;
+  sy: number;
+  follow: (target: PCEntity, offset?: PCVec2) => void;
 };
 
 type PCEngineSetup = (
@@ -22,19 +26,22 @@ type PCEngineSetup = (
 type PCSpriteConfig = {
   template: string;
   spawn_point?: PCVec2;
-  kinetic?: {
-    speed: number;
-    solid: boolean;
-  };
+  kinetic?: PCKinetic;
 };
 
+type PCKinetic = { world_bound?: boolean };
+
 type PCEntity = {
-  id: number;
-  pos: PCVec2;
-  dir?: PCVec2;
-  size: { h: number; w: number };
+  readonly id: number;
+  readonly pos: PCVec2;
+  readonly size: Readonly<{ w: number; h: number }>;
   draw: () => void;
-  move: (dt: number, dx?: number, dy?: number, world?: PCWorld) => void;
+};
+
+type PCKineticEntity = PCEntity & {
+  readonly velocity: PCVec2;
+  readonly touching: Readonly<Record<"up" | "down" | "left" | "right", boolean>>;
+  move: (dt: number) => void;
 };
 
 type PCSprite = number[][];
@@ -50,10 +57,10 @@ type PCWorldConfig = {
 };
 
 type PCWorld = {
-  tile_size: number;
-  width: number;
-  height: number;
-  is_colliding: (position: PCVec2, size: { h: number; w: number }) => boolean;
+  readonly tile_size: number;
+  readonly width: number;
+  readonly height: number;
+  is_colliding: (x: number, y: number, w: number, h: number) => boolean;
   coords_to_grid: (position: PCVec2) => { row: number; col: number };
   grid_to_coords: (cell_row: number, cell_col: number) => PCVec2;
   draw: () => void;
@@ -133,12 +140,13 @@ function create_camera({ sw, sh, sx, sy }: PCCameraConfig): PCCamera {
     sh,
     sx,
     sy,
-    follow(entity) {
-      const { x, y } = entity.pos;
+    follow(entity, offset = { x: 0, y: 0 }) {
+      const x = entity.pos.x - camera.sw / 2 + offset.x;
+      const y = entity.pos.y - camera.sh / 2 + offset.y;
       const max_x = Math.max(0, g_width - camera.sw);
       const max_y = Math.max(0, g_height - camera.sh);
-      camera.sx = Math.max(0, Math.min(max_x, x - camera.sw / 2));
-      camera.sy = Math.max(0, Math.min(max_y, y - camera.sh / 2));
+      camera.sx = Math.max(0, Math.min(max_x, x));
+      camera.sy = Math.max(0, Math.min(max_y, y));
     },
   };
   g_camera = camera;
@@ -213,10 +221,9 @@ function render(now: number) {
 // ##############################################
 // ENTITY
 // ##############################################
-export function PC_Entity(config: PCSpriteConfig): PCEntity {
-  const id = g_entity_id++;
-  const { template, spawn_point, kinetic } = config;
-
+export function PC_Entity(config: PCSpriteConfig & { kinetic: PCKinetic }): PCKineticEntity;
+export function PC_Entity(config: PCSpriteConfig): PCEntity;
+export function PC_Entity({ template, spawn_point, kinetic }: PCSpriteConfig): PCEntity {
   const pos: PCVec2 = { x: spawn_point?.x ?? 0, y: spawn_point?.y ?? 0 };
   const pixels = template_to_sprite(template);
   const size = {
@@ -224,46 +231,74 @@ export function PC_Entity(config: PCSpriteConfig): PCEntity {
     h: pixels.length,
   };
 
-  return {
-    id,
+  const entity: PCEntity = {
+    id: g_entity_id++,
     pos,
     size,
     draw() {
       draw_sprite(pixels, pos.x, pos.y);
     },
-    move(dt, dx = 0, dy = 0) {
-      if (!kinetic) return;
+  };
 
-      const len = Math.hypot(dx, dy);
-      if (len > 1) {
-        dx /= len;
-        dy /= len;
+  return kinetic ? attach_kinetics(entity, kinetic) : entity;
+}
+
+function attach_kinetics(entity: PCEntity, { world_bound = true }: PCKinetic): PCKineticEntity {
+  const { pos, size } = entity;
+  const velocity: PCVec2 = { x: 0, y: 0 };
+  const pending: PCVec2 = { x: 0, y: 0 };
+
+  function hits_tile(dx: number, dy: number): boolean {
+    return g_world?.is_colliding(pos.x + dx, pos.y + dy, size.w, size.h) ?? false;
+  }
+
+  function move_blocked(dx: number, dy: number): boolean {
+    const x = pos.x + dx;
+    const y = pos.y + dy;
+    const outside = x < 0 || y < 0 || x > g_width - size.w || y > g_height - size.h;
+
+    if (world_bound && outside) return true;
+    return hits_tile(dx, dy);
+  }
+
+  function move_axis(axis: "x" | "y", dt: number) {
+    pending[axis] += velocity[axis] * dt;
+    const dir = Math.sign(pending[axis]);
+
+    while (Math.abs(pending[axis]) >= 1) {
+      if (move_blocked(axis === "x" ? dir : 0, axis === "y" ? dir : 0)) {
+        velocity[axis] = 0;
+        pending[axis] = 0;
+        return;
       }
+      pos[axis] += dir;
+      pending[axis] -= dir;
+    }
+  }
 
-      this.dir = { x: dx, y: dy };
+  return {
+    ...entity,
+    velocity,
+    touching: {
+      get up() {
+        return hits_tile(0, -1);
+      },
+      get down() {
+        return hits_tile(0, 1);
+      },
+      get left() {
+        return hits_tile(-1, 0);
+      },
+      get right() {
+        return hits_tile(1, 0);
+      },
+    },
+    move(dt) {
+      const steps = Math.ceil(Math.max(Math.abs(velocity.x), Math.abs(velocity.y)) * dt);
 
-      const scale = kinetic.speed * dt;
-      const step_x = (dx * scale) | 0;
-      const step_y = (dy * scale) | 0;
-
-      const x_direction = Math.sign(step_x);
-      for (let i = 0; i < Math.abs(step_x); i++) {
-        const next_x = pos.x + x_direction;
-
-        if (kinetic.solid && (next_x < 0 || next_x > g_width - size.w)) break; // check walls
-        if (g_world?.is_colliding({ x: next_x, y: pos.y }, size)) break;
-
-        pos.x = next_x;
-      }
-
-      const y_direction = Math.sign(step_y);
-      for (let i = 0; i < Math.abs(step_y); i++) {
-        const next_y = pos.y + y_direction;
-
-        if (kinetic.solid && (next_y < 0 || next_y > g_height - size.h)) break; // check walls
-        if (g_world?.is_colliding({ x: pos.x, y: next_y }, size)) break;
-
-        pos.y = next_y;
+      for (let i = 0; i < steps; i++) {
+        move_axis("x", dt / steps);
+        move_axis("y", dt / steps);
       }
     },
   };
@@ -312,12 +347,12 @@ function create_world({
       };
     },
     // TODO: once collision boxes are in place, use that instead of size
-    is_colliding(position, size) {
+    is_colliding(x, y, w, h) {
       if (!collidable_tiles) return false;
-      const min_col = Math.floor(position.x / tile_size);
-      const max_col = Math.floor((position.x + Math.max(0, size.w - 0.00001)) / tile_size);
-      const min_row = Math.floor(position.y / tile_size);
-      const max_row = Math.floor((position.y + Math.max(0, size.h - 0.00001)) / tile_size);
+      const min_col = Math.floor(x / tile_size);
+      const max_col = Math.floor((x + Math.max(0, w - 0.00001)) / tile_size);
+      const min_row = Math.floor(y / tile_size);
+      const max_row = Math.floor((y + Math.max(0, h - 0.00001)) / tile_size);
 
       for (let row = min_row; row <= max_row; row++) {
         const map_row = map_sprite[row];
